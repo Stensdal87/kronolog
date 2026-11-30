@@ -2204,6 +2204,15 @@ impl KronoLogApp {
                 TrayAction::Call => self.data.toggle_call(),
                 TrayAction::Pause => self.data.toggle_pause(),
                 TrayAction::Stop => self.data.stop(),
+                // Hentningen vises i banneret, så vinduet foldes ud og vises.
+                TrayAction::Update => {
+                    self.updater.show_again();
+                    self.data.compact = false;
+                    if !self.window_visible {
+                        self.show_window(ctx);
+                    }
+                    self.start_update(ctx);
+                }
                 TrayAction::Quit => {
                     self.prepare_quit(ctx);
                     ctx.send_viewport_cmd(egui::ViewportCommand::Close);
@@ -2401,7 +2410,8 @@ impl KronoLogApp {
     /// Banneret øverst, når der er en ny version.
     fn update_banner(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
         let Some(release) = self.updater.available().cloned() else { return };
-        if self.updater.dismissed {
+        let today = Local::now().date_naive();
+        if self.updater.dismissed(today) {
             return;
         }
         let downloading = matches!(self.updater.status, crate::updater::Status::Downloading(_));
@@ -2415,7 +2425,7 @@ impl KronoLogApp {
                 ui.label(RichText::new(tr!("update.available", version = release.version)).strong());
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if ui.small_button("×").on_hover_text(tr!("update.later")).clicked() {
-                        self.updater.dismissed = true;
+                        self.updater.dismiss(today);
                     }
                     let label = if crate::updater::can_install(&release) {
                         tr!("update.install")
@@ -2700,6 +2710,15 @@ impl KronoLogApp {
             dot,
             language: rust_i18n::locale().to_string(),
             customers,
+            update: self.updater.available().map(|release| {
+                let version = &release.version;
+                let label = if crate::updater::can_install(release) {
+                    tr!("update.tray_item", version = version)
+                } else {
+                    tr!("update.tray_item_download", version = version)
+                };
+                (label, tr!("update.tray_tooltip", version = version))
+            }),
         };
         if let Some(tray) = &mut self.tray {
             tray.update(state);
@@ -3092,6 +3111,13 @@ impl KronoLogApp {
                     ui.colored_label(ui.visuals().error_fg_color, tr!("update.failed"))
                         .on_hover_text(error);
                 }
+                Status::RateLimited(reset) => {
+                    let text = match reset {
+                        Some(time) => tr!("update.rate_limited_until", time = time),
+                        None => tr!("update.rate_limited"),
+                    };
+                    ui.colored_label(ui.visuals().warn_fg_color, text);
+                }
             }
         });
 
@@ -3122,6 +3148,7 @@ impl KronoLogApp {
                     // Dvale: stop tiden dér, hvor computeren gik i dvale, og spørg om
                     // der skal fortsættes. Et samtidigt "væk"-spørgsmål er overflødigt.
                     self.break_reminder.note_away(from, to);
+                    self.updater.woke_up();
                     self.away_since = None;
                     self.away_prompt = None;
                     self.away_handled_until = self.away_handled_until.max(to);

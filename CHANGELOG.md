@@ -3,6 +3,12 @@
 Hvad der er nyt i hver version af KronoLog. Listen kan også ses i programmet
 under Indstillinger → "Hvad er nyt?".
 
+## 1.3.15 (2026-11-30)
+
+- KronoLog søger nu efter nye versioner hver time og når computeren vågner af dvale, så man også får besked, hvis programmet aldrig lukkes
+- En ny version vises nu også med en blå ⬆ i den sammenfoldede bjælke og øverst i menuen i systembakken. Lukker man beskeden, kommer den igen næste dag
+- Har GitHub fået for mange forespørgsler fra jeres netværk, siger "Søg nu" det og hvornår man kan prøve igen
+
 ## 1.3.14 (2026-11-30)
 
 - Under et opkald, hvor projektet er valgt (også når det er udfyldt fra sidste opkald med personen), viser menuen ved uret nu projektets tid i alt eller denne uge, inkl. opkaldet

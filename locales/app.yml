@@ -1092,8 +1092,26 @@ update.failed:
   da: "Kunne ikke søge efter opdateringer."
   en: "Could not check for updates."
 update.later:
-  da: "Senere"
-  en: "Later"
+  da: "Senere (vises igen i morgen)"
+  en: "Later (shown again tomorrow)"
+update.rate_limited:
+  da: "GitHub har fået for mange forespørgsler fra jeres netværk. Prøv igen senere."
+  en: "GitHub has had too many requests from your network. Try again later."
+update.rate_limited_until:
+  da: "GitHub har fået for mange forespørgsler fra jeres netværk. Prøv igen efter kl. %{time}."
+  en: "GitHub has had too many requests from your network. Try again after %{time}."
+update.bar_hint:
+  da: "Version %{version} er klar. Klik for at se den"
+  en: "Version %{version} is available. Click to see it"
+update.tray_item:
+  da: "⬆ Opdatér til %{version}"
+  en: "⬆ Update to %{version}"
+update.tray_item_download:
+  da: "⬆ Hent version %{version}"
+  en: "⬆ Download version %{version}"
+update.tray_tooltip:
+  da: "Version %{version} er klar"
+  en: "Version %{version} is available"
 settings.blink:
   da: "Lad prikken blinke, mens tiden kører (bjælken og systembakken)"
   en: "Blink the dot while time is running (bar and system tray)"

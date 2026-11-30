@@ -3,6 +3,12 @@
 What is new in each version of KronoLog. The list can also be seen in the app
 under Settings → "What's new?".
 
+## 1.3.15 (2026-11-30)
+
+- KronoLog now checks for new versions every hour and when the computer wakes from sleep, so you also hear about them if the app is never closed
+- A new version is now also shown with a blue ⬆ in the compact bar and at the top of the system tray menu. If you close the notice, it comes back the next day
+- If GitHub has had too many requests from your network, "Check now" says so and when you can try again
+
 ## 1.3.14 (2026-11-30)
 
 - During a call where the project is chosen (also when it was filled in from the last call with the person), the panel by the clock now shows the project's total or this week's time, including the call

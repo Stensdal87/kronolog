@@ -293,6 +293,10 @@ impl KronoLogApp {
         };
 
         let hint = |action| self.shortcut_hint(action);
+        let update_hint = match self.updater.available() {
+            Some(release) => tr!("update.bar_hint", version = release.version),
+            None => String::new(),
+        };
         let buttons = [
             (BarButton::Fold, "🗖", format!("{}{}", tr!("bar.expand"), hint(Action::Fold)), true, false),
             (BarButton::Stop, "⏹", format!("{}{}", tr!("bar.stop"), hint(Action::Stop)), running, false),
@@ -300,9 +304,17 @@ impl KronoLogApp {
             (BarButton::Breathing, "💨", tr!("breathing.window_title"), true, false),
             (BarButton::Call, "📞", format!("{call_hover}{}", hint(Action::Call)), true, on_call),
             (BarButton::Switch, "🔀", format!("{}{}", tr!("bar.switch_project"), hint(Action::SwitchProject)), true, false),
+            // Ny version: ses også af dem, der altid har bjælken fremme (banneret
+            // står kun i det fulde vindue). Fremhævet, så den bliver set.
+            (BarButton::Update, "⬆", update_hint, true, true),
         ];
         let show_breathing = on_pause && self.breathing.is_none();
-        let shown = buttons.iter().filter(|b| b.0 != BarButton::Breathing || show_breathing);
+        let show_update = self.updater.available().is_some();
+        let shown = buttons.iter().filter(|b| match b.0 {
+            BarButton::Breathing => show_breathing,
+            BarButton::Update => show_update,
+            _ => true,
+        });
         // Teksten læses oppefra og ned i højre side af skærmen, nedefra og op i venstre (#20).
         let upward = self.bar_on_left;
         // Hele bjælken er et håndtag: træk hvor som helst (undtagen på
@@ -390,6 +402,11 @@ impl KronoLogApp {
             Some(BarButton::Breathing) => self.start_breathing(),
             Some(BarButton::Call) => self.data.toggle_call(),
             Some(BarButton::Switch) => open_picker = true,
+            // Fold ud til banneret med "Opdatér nu", også hvis det var lukket.
+            Some(BarButton::Update) => {
+                self.updater.show_again();
+                self.data.compact = false;
+            }
             None => {}
         }
         if clicked.is_some() {
@@ -582,6 +599,7 @@ enum BarButton {
     Breathing,
     Call,
     Switch,
+    Update,
 }
 
 /// En lille ikonknap til bjælken. `selected` viser den som trykket ned.

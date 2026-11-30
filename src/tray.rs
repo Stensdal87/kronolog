@@ -17,6 +17,8 @@ pub enum TrayAction {
     Call,
     Pause,
     Stop,
+    /// "⬆ Opdatér til …": installér (eller hent) den nye version.
+    Update,
     Quit,
 }
 
@@ -47,6 +49,19 @@ pub struct TrayState {
     pub language: String,
     /// Kunder med deres projekter.
     pub customers: Vec<(String, Vec<TrayProject>)>,
+    /// Ny version: (menupunkt, linje i tooltip). Står øverst i menuen, så den
+    /// også ses af dem, der har vinduet skjult.
+    pub update: Option<(String, String)>,
+}
+
+impl TrayState {
+    /// Tooltip: status og evt. en linje om en ny version.
+    fn tooltip(&self) -> String {
+        match &self.update {
+            Some((_, line)) => format!("{}\n{line}", self.status),
+            None => self.status.clone(),
+        }
+    }
 }
 
 pub struct Tray {
@@ -195,7 +210,7 @@ mod platform {
         }
 
         fn tool_tip(&self) -> ksni::ToolTip {
-            ksni::ToolTip { title: "KronoLog".into(), description: self.state.status.clone(), ..Default::default() }
+            ksni::ToolTip { title: "KronoLog".into(), description: self.state.tooltip(), ..Default::default() }
         }
 
         fn activate(&mut self, _x: i32, _y: i32) {
@@ -229,7 +244,12 @@ mod platform {
                 })
                 .collect();
 
-            vec![
+            let mut items = Vec::new();
+            if let Some((label, _)) = &s.update {
+                items.push(item(label.clone(), true, |t| t.sender.send(TrayAction::Update)));
+                items.push(MenuItem::Separator);
+            }
+            items.extend([
                 item(s.status.clone(), false, |_| {}),
                 MenuItem::Separator,
                 SubMenu { label: tr!("tray.switch_project"), submenu: projects, ..Default::default() }.into(),
@@ -243,7 +263,8 @@ mod platform {
                     |t| t.sender.send(TrayAction::Toggle),
                 ),
                 item(tr!("tray.quit"), true, |t| t.sender.send(TrayAction::Quit)),
-            ]
+            ]);
+            items
         }
     }
 }
@@ -276,6 +297,7 @@ mod platform {
                     "call" => TrayAction::Call,
                     "pause" => TrayAction::Pause,
                     "stop" => TrayAction::Stop,
+                    "update" => TrayAction::Update,
                     "toggle" => TrayAction::Toggle,
                     "quit" => TrayAction::Quit,
                     _ => match id.strip_prefix("start:").and_then(|n| n.parse().ok()) {
@@ -312,7 +334,7 @@ mod platform {
             } else {
                 self.status_item.set_text(&state.status);
             }
-            let _ = self.icon.set_tooltip(Some(format!("KronoLog\n{}", state.status)));
+            let _ = self.icon.set_tooltip(Some(format!("KronoLog\n{}", state.tooltip())));
         }
 
         pub fn set_icon(&self, icon: &egui::IconData) {
@@ -335,6 +357,10 @@ mod platform {
         }
         let toggle = if s.window_visible { tr!("tray.hide_window") } else { tr!("tray.show_window") };
         let status_item = MenuItem::with_id("status", &s.status, false, None);
+        if let Some((label, _)) = &s.update {
+            let _ = menu.append(&MenuItem::with_id("update", label, true, None));
+            let _ = menu.append(&PredefinedMenuItem::separator());
+        }
         let _ = menu.append(&status_item);
         let _ = menu.append(&PredefinedMenuItem::separator());
         let _ = menu.append(&switch);
