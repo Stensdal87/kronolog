@@ -3,6 +3,11 @@
 What is new in each version of KronoLog. The list can also be seen in the app
 under Settings → "What's new?".
 
+## 1.3.13 (2026-11-30)
+
+- Free break per day (☰ → Daily goal, 30 min by default): this much break per day, e.g. lunch, doesn't count as time. If you take a 45 min break, only 15 min counts on Internal time. It applies from today; earlier days are unchanged
+- The deduction shows in Summary, Week, Today, the daily goal and the summed export, and the tooltip on Internal time shows how much break was free
+
 ## 1.3.12 (2026-11-30)
 
 - Entries that can be edited with a click now get a background under the mouse in History (also when a project is folded out), so it is clear that they can be clicked

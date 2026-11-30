@@ -75,6 +75,10 @@ impl TimeEntry {
     pub fn duration(&self) -> Duration {
         self.end - self.start
     }
+
+    pub fn is_note(&self, note: &str) -> bool {
+        self.note.as_deref() == Some(note)
+    }
 }
 
 /// En registrering på en bestemt dag. `index` peger ind i `Data.entries`;
@@ -323,6 +327,12 @@ pub struct Settings {
     pub call_apps: String,
     /// Skriv navnet fra opkaldsvinduets titel i noten (forsøg, kun Windows).
     pub call_name: bool,
+    /// Pause pr. dag, der ikke tæller som tid (fx frokost). Holder man mere
+    /// pause, tæller kun resten på Intern tid; 0 = al pause tæller.
+    pub free_break_minutes: u32,
+    /// Den fri pause gælder fra denne dag, så dage fra før den blev slået til
+    /// (eller før opdateringen) står uændret. Sættes ved første indlæsning.
+    pub free_break_since: Option<NaiveDate>,
 }
 
 /// Et projekt i kundeskabelonen.
@@ -348,6 +358,12 @@ impl Settings {
     pub fn goal_for(&self, date: NaiveDate) -> Option<Duration> {
         let minutes = self.goal_minutes[date.weekday().num_days_from_monday() as usize];
         (self.daily_goal && minutes > 0).then(|| Duration::minutes(minutes as i64))
+    }
+
+    /// Den fri pause den dag; nul før den gjaldt.
+    pub fn free_break_on(&self, date: NaiveDate) -> Duration {
+        let active = self.free_break_since.is_some_and(|since| date >= since);
+        if active { Duration::minutes(self.free_break_minutes as i64) } else { Duration::zero() }
     }
 }
 
@@ -378,6 +394,9 @@ impl Default for Settings {
             auto_call: false,
             call_apps: "Teams, Zoom".to_owned(),
             call_name: true,
+            // Frokostpausen.
+            free_break_minutes: 30,
+            free_break_since: None,
         }
     }
 }
@@ -453,6 +472,9 @@ impl Data {
             data.stop_at(last_seen);
         }
         data.internal_project_id();
+        // Den fri pause gælder fra den første dag med en version, der kender
+        // den; tidligere dage regnes ikke om.
+        data.settings.free_break_since.get_or_insert_with(|| Local::now().date_naive());
         Ok(data)
     }
 
@@ -619,9 +641,14 @@ impl Data {
 
     /// Dagens arbejdstid (uden pauser), til dagsmålet.
     pub fn work_day_total(&self, date: NaiveDate) -> Duration {
+        // Med fri pause tæller pause ud over den som arbejde på Intern tid,
+        // ligesom i Historik; ellers (før den gjaldt) tæller pause slet ikke.
+        if self.settings.free_break_since.is_some_and(|since| date >= since) {
+            return self.day_total(date);
+        }
         self.entries_on(date)
             .iter()
-            .filter(|e| !e.entry.note.as_deref().is_some_and(|n| n == NOTE_PAUSE))
+            .filter(|e| !e.entry.is_note(NOTE_PAUSE))
             .fold(Duration::zero(), |sum, e| sum + e.entry.duration())
     }
 
@@ -1401,15 +1428,53 @@ impl Data {
 
     /// Samlet tid pr. projekt på en dag, sorteret efter mest tid først.
     pub fn totals_on(&self, date: NaiveDate) -> Vec<(Id, Duration)> {
-        let mut totals: Vec<(Id, Duration)> = Vec::new();
-        for DayEntry { entry: e, .. } in self.entries_on(date) {
-            match totals.iter_mut().find(|(id, _)| *id == e.project_id) {
-                Some((_, d)) => *d += e.duration(),
-                None => totals.push((e.project_id, e.duration())),
+        let entries = self.entries_on(date);
+        let free = self.free_parts(date, &entries);
+        // (projekt, tid der tæller, om noget var fri pause)
+        let mut totals: Vec<(Id, Duration, bool)> = Vec::new();
+        for (DayEntry { entry: e, .. }, free) in entries.iter().zip(free) {
+            let counted = e.duration() - free;
+            match totals.iter_mut().find(|(id, ..)| *id == e.project_id) {
+                Some((_, d, had_free)) => {
+                    *d += counted;
+                    *had_free |= !free.is_zero();
+                }
+                None => totals.push((e.project_id, counted, !free.is_zero())),
             }
         }
-        totals.sort_by_key(|(_, d)| std::cmp::Reverse(*d));
-        totals
+        // Var al tiden på et projekt fri pause, er der intet at vise for det.
+        totals.retain(|(_, d, had_free)| !(*had_free && d.is_zero()));
+        totals.sort_by_key(|(_, d, _)| std::cmp::Reverse(*d));
+        totals.into_iter().map(|(id, d, _)| (id, d)).collect()
+    }
+
+    /// Hvor meget af hver af dagens registreringer (i `entries_on`'s rækkefølge),
+    /// der er fri pause og ikke tæller: dagens fri pause fordeles på pauserne i
+    /// tidsrækkefølge, så de første minutters pause er de fri.
+    pub fn free_parts(&self, date: NaiveDate, entries: &[DayEntry]) -> Vec<Duration> {
+        let mut left = self.settings.free_break_on(date);
+        entries
+            .iter()
+            .map(|e| {
+                if !e.entry.is_note(NOTE_PAUSE) {
+                    return Duration::zero();
+                }
+                let take = e.entry.duration().min(left).max(Duration::zero());
+                left -= take;
+                take
+            })
+            .collect()
+    }
+
+    /// Dagens pause i alt og den del af den, der var fri (ikke talt med).
+    pub fn pause_on(&self, date: NaiveDate) -> (Duration, Duration) {
+        let entries = self.entries_on(date);
+        let pause = entries
+            .iter()
+            .filter(|e| e.entry.is_note(NOTE_PAUSE))
+            .fold(Duration::zero(), |sum, e| sum + e.entry.duration());
+        let free = self.free_parts(date, &entries).into_iter().fold(Duration::zero(), |sum, d| sum + d);
+        (pause, free)
     }
 
     /// Om registreringer på projektet hører til udsnittet.
@@ -2117,6 +2182,55 @@ mod tests {
         assert!(data.template_projects_for("  ").is_empty());
         data.settings.customer_template.clear();
         assert!(data.template_projects_for("Tredje kunde").is_empty());
+    }
+
+    #[test]
+    fn free_break_is_taken_from_the_day_s_breaks() {
+        let mut data = Data::default();
+        let internal = data.internal_project_id();
+        let c = data.add_customer("Kunde");
+        let work = data.add_project(c, "Arbejde");
+        let day = NaiveDate::from_ymd_opt(2026, 11, 30).unwrap();
+        let at = |h, m| Local.from_local_datetime(&day.and_hms_opt(h, m, 0).unwrap()).unwrap();
+        let entry = |project_id, from: (u32, u32), to: (u32, u32), note: Option<&str>| TimeEntry {
+            project_id,
+            start: at(from.0, from.1),
+            end: at(to.0, to.1),
+            note: note.map(str::to_owned),
+            ..Default::default()
+        };
+        data.entries = vec![
+            entry(work, (8, 0), (11, 30), None),
+            entry(internal, (11, 30), (11, 50), Some(NOTE_PAUSE)),
+            entry(internal, (11, 50), (12, 0), None), // Intern tid, ikke pause
+            entry(work, (12, 0), (14, 0), None),
+            entry(internal, (14, 0), (14, 25), Some(NOTE_PAUSE)),
+        ];
+        data.settings.free_break_minutes = 30;
+        let total = |data: &Data, id| data.totals_on(day).into_iter().find(|(p, _)| *p == id).map(|(_, d)| d);
+
+        // Før den fri pause gjaldt, tæller al pause som før.
+        data.settings.free_break_since = Some(day + Duration::days(1));
+        assert_eq!(total(&data, internal), Some(Duration::minutes(55)));
+        assert_eq!(data.work_day_total(day), Duration::minutes(5 * 60 + 30 + 10), "pause tæller slet ikke");
+
+        // 45 min pause, heraf 30 fri: 15 min pause + 10 min Intern tid tæller.
+        data.settings.free_break_since = Some(day);
+        assert_eq!(total(&data, internal), Some(Duration::minutes(25)));
+        assert_eq!(total(&data, work), Some(Duration::minutes(5 * 60 + 30)), "andet arbejde røres ikke");
+        assert_eq!(data.pause_on(day), (Duration::minutes(45), Duration::minutes(30)));
+        assert_eq!(data.work_day_total(day), Duration::minutes(5 * 60 + 30 + 25), "pause ud over den fri tæller");
+        assert_eq!(data.day_total(day), Duration::minutes(5 * 60 + 30 + 25));
+
+        // Kun 20 min pause og ingen anden Intern tid: Intern tid forsvinder fra dagen.
+        data.entries.remove(4);
+        data.entries.remove(2);
+        assert_eq!(total(&data, internal), None);
+        assert_eq!(data.pause_on(day), (Duration::minutes(20), Duration::minutes(20)));
+
+        // 0 = al pause tæller.
+        data.settings.free_break_minutes = 0;
+        assert_eq!(total(&data, internal), Some(Duration::minutes(20)));
     }
 
     #[test]

@@ -1123,6 +1123,11 @@ impl KronoLogApp {
         let mut toggle_fold = None;
         let mut set_billed = None;
         let date = self.history_date;
+        // Dagens pause og den fri del af den, så Intern tid kan forklare sit fradrag.
+        let (pause, free_break) = self.data.pause_on(date);
+        let free_line = (!free_break.is_zero()).then(|| {
+            tr!("history.free_break", pause = format_hours_minutes(pause), free = format_hours_minutes(free_break))
+        });
 
         // Projektnavnet afkortes, så tid, afrundet tid og flueben kan ses i det
         // smalle vindue (ca. 7 px pr. tegn; resten af rækken fylder ca. 250 px
@@ -1208,11 +1213,15 @@ impl KronoLogApp {
                                 if response.clicked() {
                                     toggle_fold = Some(*project_id);
                                 }
-                                response = response.on_hover_text(if notes.is_empty() {
+                                let mut hover = if notes.is_empty() {
                                     format!("{full}\n{}", tr!("history.fold_hint"))
                                 } else {
                                     format!("{full}\n{}\n• {}", tr!("history.notes"), notes.join("\n• "))
-                                });
+                                };
+                                if let Some(line) = free_line.as_ref().filter(|_| self.data.is_internal(*project_id)) {
+                                    hover = format!("{hover}\n{line}");
+                                }
+                                response = response.on_hover_text(hover);
                                 response.context_menu(|ui| {
                                     link_menu_item(ui, self.data.link_for(*project_id));
                                     if ui.button(tr!("item.show")).clicked() {
@@ -2972,6 +2981,19 @@ impl KronoLogApp {
                 self.save();
             }
         }
+        // Fri pause pr. dag (frokost): trækkes fra dagens pauser, så kun resten
+        // tæller på Intern tid. Gælder også uden dagsmål.
+        ui.label(tr!("goal.free_break"));
+        let mut minutes = self.data.settings.free_break_minutes;
+        if ui.add(egui::Slider::new(&mut minutes, 0..=90).step_by(5.0).suffix(" min")).changed() {
+            // Slås den til igen, gælder den fra i dag; tidligere dage står uændret.
+            if self.data.settings.free_break_minutes == 0 && minutes > 0 {
+                self.data.settings.free_break_since = Some(Local::now().date_naive());
+            }
+            self.data.settings.free_break_minutes = minutes;
+            self.save();
+        }
+        ui.label(RichText::new(tr!("goal.free_break_hint")).weak().small());
 
         // Del kunde- og projektlisten med kolleger.
         settings_section(ui, tr!("share.title"));

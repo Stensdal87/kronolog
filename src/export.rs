@@ -16,11 +16,18 @@ pub struct ExportRow {
     /// "", "Telefon" eller "Pause".
     pub kind: String,
     pub description: String,
+    /// Den del af en pause, der er dagens fri pause og ikke tæller i summen.
+    pub free: Duration,
 }
 
 impl ExportRow {
     pub fn duration(&self) -> Duration {
         self.end - self.start
+    }
+
+    /// Tiden, der tæller: uden fri pause.
+    pub fn counted(&self) -> Duration {
+        self.duration() - self.free
     }
 }
 
@@ -38,12 +45,29 @@ pub struct SummaryRow {
 /// evt. kun for én kunde eller ét projekt, sorteret efter starttid. Den
 /// kørende timer kommer ikke med.
 pub fn collect(data: &Data, from: NaiveDate, to: NaiveDate, scope: Option<Scope>) -> Vec<ExportRow> {
+    // Fri pause pr. registrering (indeks i `entries`), regnet pr. dag som i Historik.
+    let mut days: Vec<NaiveDate> =
+        data.entries.iter().map(|e| e.start.date_naive()).filter(|d| (from..=to).contains(d)).collect();
+    days.sort_unstable();
+    days.dedup();
+    let mut free = std::collections::HashMap::new();
+    for day in days {
+        let entries = data.entries_on(day);
+        for (e, part) in entries.iter().zip(data.free_parts(day, &entries)) {
+            if let Some(index) = e.index
+                && !part.is_zero()
+            {
+                free.insert(index, part);
+            }
+        }
+    }
     let mut rows: Vec<ExportRow> = data
         .entries
         .iter()
-        .filter(|e| (from..=to).contains(&e.start.date_naive()))
-        .filter(|e| scope.is_none_or(|s| data.in_scope(s, e.project_id)))
-        .map(|e| {
+        .enumerate()
+        .filter(|(_, e)| (from..=to).contains(&e.start.date_naive()))
+        .filter(|(_, e)| scope.is_none_or(|s| data.in_scope(s, e.project_id)))
+        .map(|(index, e)| {
             let project = data.project(e.project_id);
             let customer = project.and_then(|p| data.customer(p.customer_id));
             ExportRow {
@@ -53,6 +77,7 @@ pub fn collect(data: &Data, from: NaiveDate, to: NaiveDate, scope: Option<Scope>
                 project: project.map_or("?", |p| p.name.as_str()).to_owned(),
                 kind: e.note.clone().unwrap_or_default(),
                 description: e.description.clone(),
+                free: free.get(&index).copied().unwrap_or_else(Duration::zero),
             }
         })
         .collect();
@@ -79,12 +104,17 @@ pub fn summarize(rows: &[ExportRow]) -> Vec<SummaryRow> {
         };
         let s = &mut summary[i];
         s.count += 1;
-        s.duration += row.duration();
+        s.duration += row.counted();
         let note = row.description.trim();
         if !note.is_empty() && !s.notes.iter().any(|n| n == note) {
             s.notes.push(note.to_owned());
         }
     }
+    // Var al tiden på et projekt fri pause, er der intet at overføre.
+    summary.retain(|s| {
+        let own_free = rows.iter().any(|r| r.customer == s.customer && r.project == s.project && !r.free.is_zero());
+        !(own_free && s.duration.is_zero())
+    });
     summary.sort_by_key(|s| (s.customer.to_lowercase(), s.project.to_lowercase()));
     summary
 }
@@ -341,6 +371,30 @@ mod tests {
         assert_eq!(summary[1].count, 3);
         assert_eq!(summary[1].duration, Duration::minutes(150));
         assert_eq!(summary[1].notes, ["Forside", "Kontaktformular"], "hver note kun én gang");
+    }
+
+    #[test]
+    fn summary_leaves_out_the_free_break() {
+        let mut data = sample();
+        let internal = data.internal_project_id();
+        let at = |h: u32, m: u32| Local.with_ymd_and_hms(2026, 10, 20, h, m, 0).unwrap();
+        for (start, end) in [(at(11, 30), at(12, 0)), (at(14, 0), at(14, 15))] {
+            data.add_entry(TimeEntry {
+                project_id: internal,
+                start,
+                end,
+                note: Some(crate::data::NOTE_PAUSE.to_owned()),
+                description: String::new(),
+            });
+        }
+        data.settings.free_break_minutes = 30;
+        data.settings.free_break_since = Some(day(20));
+        let rows = collect(&data, day(19), day(21), None);
+        assert_eq!(rows.iter().filter(|r| !r.free.is_zero()).count(), 1, "frokosten er fri");
+        let summary = summarize(&rows);
+        let pause = summary.iter().find(|s| s.project == data.project(internal).unwrap().name).unwrap();
+        assert_eq!(pause.duration, Duration::minutes(15), "kun pausen ud over den fri");
+        assert_eq!(pause.count, 2);
     }
 
     #[test]

@@ -3,6 +3,11 @@
 Hvad der er nyt i hver version af KronoLog. Listen kan også ses i programmet
 under Indstillinger → "Hvad er nyt?".
 
+## 1.3.13 (2026-11-30)
+
+- Fri pause pr. dag (☰ → Dagsmål, 30 min som standard): så meget pause om dagen, fx frokost, tæller ikke som tid. Holder du 45 min pause, tæller kun 15 min på Intern tid. Det gælder fra i dag; tidligere dage står uændret
+- Fradraget ses i Summeret, Uge, I dag, dagsmålet og den summerede eksport, og hjælpeteksten ved Intern tid viser, hvor meget pause der var fri
+
 ## 1.3.12 (2026-11-30)
 
 - Registreringer, der kan rettes med et klik, får nu en baggrund under musen i Historik (også når et projekt er foldet ud), så det er til at se, at man kan klikke

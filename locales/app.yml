@@ -1215,8 +1215,8 @@ help.pause:
   da: "Pause og telefon"
   en: "Breaks and phone calls"
 help.pause_body:
-  da: "• ☕ Pause registrerer tiden på Intern tid. ▶ Fortsæt går tilbage til projektet, hvor du slap.\n• 📞 Telefon starter tid på et opkald. Når det slutter, vælger du, hvor tiden skal hen, og tiden fortsætter på det forrige projekt.\n• Under ☰ → Opkald kan KronoLog tage telefonen af sig selv, når f.eks. Teams bruger mikrofonen. På Windows kan navnet fra Teams' opkaldsvindue komme i noten (forsøg).\n• Venter flere opkald, kan du sætte flueben ved dem og registrere dem på samme projekt på én gang. Hvert opkald beholder sin note.\n• Kender KronoLog den, du talte med, foreslås projektet fra sidste opkald med samme kontakt."
-  en: "• ☕ Break records the time on Internal time. ▶ Resume goes back to the project where you left off.\n• 📞 Phone starts time on a call. When it ends, you choose where the time goes, and time continues on the previous project.\n• Under ☰ → Calls, KronoLog can start a phone call by itself when e.g. Teams uses the microphone. On Windows, the name from the Teams call window can go in the note (experimental).\n• When several calls are waiting, you can check them and register them on the same project at once. Each call keeps its note.\n• If KronoLog knows who you talked to, the project from the last call with the same contact is suggested."
+  da: "• ☕ Pause registrerer tiden på Intern tid. ▶ Fortsæt går tilbage til projektet, hvor du slap.\n• Den fri pause (☰ → Dagsmål, 30 min som standard) tæller ikke som tid: holder du 45 min pause, tæller kun 15 min på Intern tid. Registreringerne ændres ikke; det trækkes fra i Summeret, Uge, I dag, dagsmålet og eksporten.\n• 📞 Telefon starter tid på et opkald. Når det slutter, vælger du, hvor tiden skal hen, og tiden fortsætter på det forrige projekt.\n• Under ☰ → Opkald kan KronoLog tage telefonen af sig selv, når f.eks. Teams bruger mikrofonen. På Windows kan navnet fra Teams' opkaldsvindue komme i noten (forsøg).\n• Venter flere opkald, kan du sætte flueben ved dem og registrere dem på samme projekt på én gang. Hvert opkald beholder sin note.\n• Kender KronoLog den, du talte med, udfyldes projektet fra sidste opkald med samme kontakt, og opkaldet registreres dér, når det slutter. Du kan ændre det undervejs."
+  en: "• ☕ Break records the time on Internal time. ▶ Resume goes back to the project where you left off.\n• The free break (☰ → Daily goal, 30 min by default) doesn't count as time: if you take a 45 min break, only 15 min counts on Internal time. The entries are not changed; it is subtracted in Summary, Week, Today, the daily goal and the export.\n• 📞 Phone starts time on a call. When it ends, you choose where the time goes, and time continues on the previous project.\n• Under ☰ → Calls, KronoLog can start a phone call by itself when e.g. Teams uses the microphone. On Windows, the name from the Teams call window can go in the note (experimental).\n• When several calls are waiting, you can check them and register them on the same project at once. Each call keeps its note.\n• If KronoLog knows who you talked to, the project from the last call with the same contact is filled in, and the call is recorded there when it ends. You can change it during the call."
 help.history:
   da: "Historik og rettelser"
   en: "History and corrections"
@@ -1526,6 +1526,15 @@ tips.share:
 goal.days_hint:
   da: "Timer pr. ugedag. 0:00 betyder intet mål den dag."
   en: "Hours per weekday. 0:00 means no goal that day."
+goal.free_break:
+  da: "Fri pause pr. dag (fx frokost):"
+  en: "Free break per day (e.g. lunch):"
+goal.free_break_hint:
+  da: "Så meget pause om dagen tæller ikke som tid. Holder du mere pause, tæller kun resten på Intern tid. 0 = al pause tæller."
+  en: "This much break per day doesn't count as time. If you take more, only the rest counts on Internal time. 0 = all breaks count."
+history.free_break:
+  da: "Pause %{pause}, heraf %{free} fri (tæller ikke)"
+  en: "Break %{pause}, of which %{free} free (not counted)"
 call.note_hint:
   da: "📝 Note til opkaldet…"
   en: "📝 Note for the call…"
