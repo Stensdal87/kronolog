@@ -125,9 +125,11 @@ impl KronoLogApp {
             builder = builder.with_position(position);
         }
         let mut close = false;
+        let theme = self.data.theme.to_window_theme();
         ctx.show_viewport_immediate(egui::ViewportId::from_hash_of("item_history"), builder, |ui, _class| {
             close |= ui.input(|i| i.viewport().close_requested());
             let child = ui.ctx().clone();
+            super::sync_window_theme(&child, theme);
             egui::CentralPanel::default().show(ui, |ui| self.item_history_ui(ui));
             self.item_history_dialogs(&child, frame);
         });

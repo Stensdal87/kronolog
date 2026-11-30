@@ -84,8 +84,10 @@ impl KronoLogApp {
         }
         let text = if rust_i18n::locale().starts_with("da") { DANISH } else { ENGLISH };
         let mut close = false;
+        let theme = self.data.theme.to_window_theme();
         ctx.show_viewport_immediate(egui::ViewportId::from_hash_of("changelog"), builder, |ui, _class| {
-            close |= ui.input(|i| i.viewport().close_requested() || i.key_pressed(egui::Key::Escape));
+            super::sync_window_theme(ui.ctx(), theme);
+            close |=ui.input(|i| i.viewport().close_requested() || i.key_pressed(egui::Key::Escape));
             egui::Panel::bottom("changelog_buttons").show(ui, |ui| {
                 ui.add_space(4.0);
                 ui.horizontal(|ui| {

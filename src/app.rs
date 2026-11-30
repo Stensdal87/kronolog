@@ -2088,8 +2088,13 @@ impl KronoLogApp {
     fn run_action(&mut self, ctx: &egui::Context, action: Action, global: bool) {
         match action {
             Action::SwitchProject => {
-                if global {
+                // `show_window` venter 0,5 s med størrelsen (som ved opstart), så
+                // brug det kun, når vinduet er skjult; ellers tegnedes vælgeren et
+                // øjeblik i den smalle bjælke, før vinduet foldede sig ud.
+                if global && !self.window_visible {
                     self.show_window(ctx);
+                }
+                if global {
                     ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
                 }
                 self.picker = match (&self.picker, global) {
@@ -3299,6 +3304,36 @@ pub(crate) fn copy_with_notice(ctx: &egui::Context, text: String) {
     let at = ctx.pointer_latest_pos().unwrap_or_default();
     ctx.data_mut(|d| d.insert_temp(egui::Id::unique("copied_notice"), (text.clone(), at, Instant::now())));
     ctx.copy_text(text);
+}
+
+/// Giver titellinjen på et ekstra vindue (`show_viewport_immediate`) samme tema
+/// som programmet. Kaldes hvert billede inde i vinduet: temaet sendes, når
+/// vinduet er nyt eller temaet skiftes, og igen efter 0,5 s, fordi det første
+/// ikke altid bruges (som for hovedvinduet, #17). Ellers fik vinduerne Windows'
+/// mørke titellinje over et lyst program.
+pub(super) fn sync_window_theme(ctx: &egui::Context, theme: egui::SystemTheme) {
+    const AGAIN: StdDuration = StdDuration::from_millis(500);
+    let key = egui::Id::unique(("window_theme", ctx.viewport_id()));
+    let sent: Option<(egui::SystemTheme, Instant, bool)> = ctx.data(|d| d.get_temp(key));
+    let now = Instant::now();
+    let state = match sent {
+        Some((sent_theme, at, again)) if sent_theme == theme => {
+            if again {
+                return;
+            }
+            if now.duration_since(at) < AGAIN {
+                ctx.request_repaint_after(AGAIN - now.duration_since(at));
+                return;
+            }
+            (theme, at, true)
+        }
+        _ => {
+            ctx.request_repaint_after(AGAIN);
+            (theme, now, false)
+        }
+    };
+    ctx.send_viewport_cmd(egui::ViewportCommand::SetTheme(theme));
+    ctx.data_mut(|d| d.insert_temp(key, state));
 }
 
 /// Den diskrete besked fra `copy_with_notice`: en lille boks lige over musen,

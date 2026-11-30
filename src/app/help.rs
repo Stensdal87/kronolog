@@ -151,7 +151,9 @@ impl KronoLogApp {
         }
         let mut close = false;
         let mut open_shortcuts = false;
+        let theme = self.data.theme.to_window_theme();
         ctx.show_viewport_immediate(egui::ViewportId::from_hash_of("help"), builder, |ui, _class| {
+            super::sync_window_theme(ui.ctx(), theme);
             close |= ui.input(|i| i.viewport().close_requested() || i.key_pressed(egui::Key::Escape));
             egui::CentralPanel::default().show(ui, |ui| {
                 let search = ui.add(

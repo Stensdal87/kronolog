@@ -323,7 +323,9 @@ impl KronoLogApp {
             .with_inner_size([300.0, 410.0])
             .with_resizable(false)
             .with_always_on_top();
+        let theme = self.data.theme.to_window_theme();
         ctx.show_viewport_immediate(egui::ViewportId::from_hash_of("breathing"), builder, |ui, _class| {
+            super::sync_window_theme(ui.ctx(), theme);
             close |= ui.input(|i| i.viewport().close_requested());
             egui::CentralPanel::default().show(ui, |ui| {
                 ui.vertical_centered(|ui| {
