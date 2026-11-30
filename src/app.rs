@@ -855,8 +855,15 @@ impl KronoLogApp {
         let rounded = self.data.rounded_day_total(today);
         // Projektets tid i alt eller denne uge; et klik i menuen skifter (#38).
         let week = self.data.day_panel_week;
-        let project_total = self.data.active.as_ref().and_then(|a| a.project_id).map(|id| {
-            if week { self.data.project_week_total(id, today) } else { self.data.project_total(id) }
+        // Under et opkald med et valgt projekt som mål vises det projekts tid,
+        // inkl. opkaldet, som registreres dér, når det slutter.
+        let project_total = self.data.active.as_ref().and_then(|a| match (a.project_id, a.target.project_id) {
+            (Some(id), _) => Some((id, Duration::zero())),
+            (None, Some(id)) => Some((id, Local::now() - a.start)),
+            (None, None) => None,
+        });
+        let project_total = project_total.map(|(id, call)| {
+            call + if week { self.data.project_week_total(id, today) } else { self.data.project_total(id) }
         });
         let project_heading = format!("{} ⇄", if week { tr!("day.project_week") } else { tr!("day.project_total") });
 
