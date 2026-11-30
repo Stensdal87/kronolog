@@ -3,6 +3,11 @@
 Hvad der er nyt i hver version af KronoLog. Listen kan også ses i programmet
 under Indstillinger → "Hvad er nyt?".
 
+## 1.3.12 (2026-11-30)
+
+- Registreringer, der kan rettes med et klik, får nu en baggrund under musen i Historik (også når et projekt er foldet ud), så det er til at se, at man kan klikke
+- I "Vis registreringer…" kan man klikke på en dato i Summeret for at folde dagens registreringer ud og rette dem
+
 ## 1.3.11 (2026-11-27)
 
 - Ugeoversigten kan vise tiderne som kommatal (fx 1,75) i stedet for t:mm: klik på "t:mm" i øverste venstre hjørne for at skifte

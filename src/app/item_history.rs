@@ -22,6 +22,8 @@ pub(super) struct ItemHistory {
     /// En dag i den viste periode.
     anchor: NaiveDate,
     view: HistoryView,
+    /// Dage, der er foldet ud i Summeret, så deres registreringer kan ses og rettes.
+    open_days: HashSet<NaiveDate>,
     /// Placering (midt på hovedvinduets skærm), fundet når vinduet åbner.
     position: Option<Option<Pos2>>,
     /// Rettelse og eksport vises i dette vindue, ikke i hovedvinduet.
@@ -36,6 +38,7 @@ impl ItemHistory {
             period: Period::Month,
             anchor: Local::now().date_naive(),
             view: HistoryView::Summary,
+            open_days: HashSet::new(),
             position: None,
             editor: None,
             export: None,
@@ -266,6 +269,62 @@ impl KronoLogApp {
         let mut total = Duration::zero();
         let mut rounded_total = Duration::zero();
         let mut open_editor = None;
+        let mut toggle_day = None;
+        let summary = history.view != HistoryView::All;
+        let open_days = &history.open_days;
+
+        // Én registrering som en række: klokkeslæt, projekt/type og note, varighed.
+        // Klik på klokkeslæt eller projekt retter den; højreklik giver ret/slet.
+        let mut entry_row = |ui: &mut egui::Ui, day_entry: &DayEntry| {
+            let e = &day_entry.entry;
+            let mut label = if show_project { project_name(e.project_id) } else { String::new() };
+            if let Some(note) = &e.note {
+                label = if label.is_empty() { note_label(note) } else { format!("{label} ({})", note_label(note)) };
+            }
+            let times = format!("   {}–{}", e.start.format("%H:%M"), e.end.format("%H:%M"));
+            let mut clicked = Vec::new();
+            match day_entry.index {
+                Some(_) => clicked.push(hover_button(ui, RichText::new(times).monospace())),
+                None => {
+                    ui.label(RichText::new(format!("{times} ▶")).monospace().color(ACCENT))
+                        .on_hover_text(tr!("history.running"));
+                }
+            }
+            ui.vertical(|ui| {
+                if !label.is_empty() {
+                    if day_entry.index.is_some() {
+                        clicked.push(hover_button(ui, label));
+                    } else {
+                        ui.label(RichText::new(label).color(ACCENT));
+                    }
+                }
+                if !e.description.is_empty() {
+                    ui.label(RichText::new(format!("📝 {}", shorten(&e.description, 50))).weak().small())
+                        .on_hover_text(&e.description);
+                }
+            });
+            if let Some(index) = day_entry.index {
+                for response in clicked {
+                    let response = response.on_hover_text(tr!("history.click_to_edit"));
+                    if response.clicked() {
+                        open_editor = Some(EntryEditor::edit(index, e));
+                    }
+                    response.context_menu(|ui| {
+                        if ui.button(tr!("history.edit")).clicked() {
+                            open_editor = Some(EntryEditor::edit(index, e));
+                            ui.close();
+                        }
+                        if ui.button(tr!("history.delete")).clicked() {
+                            open_editor = Some(EntryEditor::delete(index, e));
+                            ui.close();
+                        }
+                    });
+                }
+            }
+            ui.label(RichText::new(format_duration(e.duration())).monospace());
+            ui.label("");
+            ui.end_row();
+        };
 
         egui::ScrollArea::both().auto_shrink([false, true]).show(ui, |ui| {
             // Lange navne må ikke brydes over flere linjer i de smalle kolonner.
@@ -285,19 +344,29 @@ impl KronoLogApp {
                     total += day_time;
                     rounded_total += day_rounded;
 
-                    ui.label(RichText::new(day.format("%d-%m-%Y").to_string()).strong());
+                    let date = day.format("%d-%m-%Y").to_string();
+                    let open = summary && open_days.contains(day);
+                    if summary {
+                        // Klik på datoen folder dagens registreringer ud, så de kan rettes.
+                        let arrow = if open { "⏷" } else { "⏵" };
+                        if hover_button(ui, RichText::new(format!("{arrow} {date}")).strong())
+                            .on_hover_text(tr!("item.fold_day_hint"))
+                            .clicked()
+                        {
+                            toggle_day = Some(*day);
+                        }
+                    } else {
+                        ui.label(RichText::new(date).strong());
+                    }
                     ui.label(RichText::new(format!("{}×", list.len())).weak())
                         .on_hover_text(tr!("history.entry_count", count = list.len()));
                     ui.label(RichText::new(format_duration(day_time)).monospace().strong());
                     ui.label(RichText::new(format_hours_minutes(day_rounded)).monospace().strong());
                     ui.end_row();
 
-                    match history.view {
+                    if summary {
                         // Ugevisningen findes kun i Historik; her vises den aldrig.
-                        HistoryView::Summary | HistoryView::Week => {
-                            if !show_project {
-                                continue;
-                            }
+                        if show_project {
                             for ((id, count, d), r) in projects.iter().zip(&rounded) {
                                 ui.label(format!("   {}", project_name(*id)));
                                 ui.label(RichText::new(format!("{count}×")).weak());
@@ -312,58 +381,14 @@ impl KronoLogApp {
                                 ui.end_row();
                             }
                         }
-                        HistoryView::All => {
+                        if open {
                             for day_entry in list {
-                                let e = &day_entry.entry;
-                                let mut label = if show_project { project_name(e.project_id) } else { String::new() };
-                                if let Some(note) = &e.note {
-                                    label = if label.is_empty() { note_label(note) } else { format!("{label} ({})", note_label(note)) };
-                                }
-                                let times = format!("   {}–{}", e.start.format("%H:%M"), e.end.format("%H:%M"));
-                                // Klik på klokkeslæt eller projekt for at rette.
-                                let mut clicked = Vec::new();
-                                match day_entry.index {
-                                    Some(_) => clicked.push(ui.selectable_label(false, RichText::new(times).monospace())),
-                                    None => {
-                                        ui.label(RichText::new(format!("{times} ▶")).monospace().color(ACCENT))
-                                            .on_hover_text(tr!("history.running"));
-                                    }
-                                }
-                                ui.vertical(|ui| {
-                                    if !label.is_empty() {
-                                        if day_entry.index.is_some() {
-                                            clicked.push(ui.selectable_label(false, label));
-                                        } else {
-                                            ui.label(RichText::new(label).color(ACCENT));
-                                        }
-                                    }
-                                    if !e.description.is_empty() {
-                                        ui.label(RichText::new(format!("📝 {}", shorten(&e.description, 50))).weak().small())
-                                            .on_hover_text(&e.description);
-                                    }
-                                });
-                                if let Some(index) = day_entry.index {
-                                    for response in clicked {
-                                        let response = response.on_hover_text(tr!("history.click_to_edit"));
-                                        if response.clicked() {
-                                            open_editor = Some(EntryEditor::edit(index, e));
-                                        }
-                                        response.context_menu(|ui| {
-                                            if ui.button(tr!("history.edit")).clicked() {
-                                                open_editor = Some(EntryEditor::edit(index, e));
-                                                ui.close();
-                                            }
-                                            if ui.button(tr!("history.delete")).clicked() {
-                                                open_editor = Some(EntryEditor::delete(index, e));
-                                                ui.close();
-                                            }
-                                        });
-                                    }
-                                }
-                                ui.label(RichText::new(format_duration(e.duration())).monospace());
-                                ui.label("");
-                                ui.end_row();
+                                entry_row(ui, day_entry);
                             }
+                        }
+                    } else {
+                        for day_entry in list {
+                            entry_row(ui, day_entry);
                         }
                     }
                 }
@@ -377,6 +402,11 @@ impl KronoLogApp {
         });
         if open_editor.is_some() {
             history.editor = open_editor;
+        }
+        if let Some(day) = toggle_day
+            && !history.open_days.remove(&day)
+        {
+            history.open_days.insert(day);
         }
     }
 }

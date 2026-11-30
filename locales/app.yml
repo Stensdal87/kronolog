@@ -1385,6 +1385,9 @@ week.fold_hint:
 week.hint:
   da: "Afrundet tid pr. dag, som i Summeret. Klik på en tid for at krydse den af (grøn); højreklik for at kopiere den som kommatal; klik på et projekt for at se noterne; klik på en ugedag for at se dagen."
   en: "Rounded time per day, as in Summary. Click a time to tick it off (green); right-click to copy it as a decimal; click a project to see its notes; click a weekday to see the day."
+item.fold_day_hint:
+  da: "Klik for at se dagens registreringer og rette dem"
+  en: "Click to see the day's entries and edit them"
 week.format_hours:
   da: "t:mm"
   en: "h:mm"

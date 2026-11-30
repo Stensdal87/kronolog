@@ -3,6 +3,11 @@
 What is new in each version of KronoLog. The list can also be seen in the app
 under Settings → "What's new?".
 
+## 1.3.12 (2026-11-30)
+
+- Entries that can be edited with a click now get a background under the mouse in History (also when a project is folded out), so it is clear that they can be clicked
+- In "Show entries…" you can click a date in Summary to fold out the day's entries and edit them
+
 ## 1.3.11 (2026-11-27)
 
 - The week view can show the times as decimals (e.g. 1.75) instead of h:mm: click "h:mm" in the top left corner to switch

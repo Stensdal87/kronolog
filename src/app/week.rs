@@ -194,8 +194,7 @@ impl KronoLogApp {
                                     let length = format_duration(e.duration());
                                     match day_entry.index {
                                         Some(index) => {
-                                            let response = ui
-                                                .add(egui::Button::new(text).frame(false))
+                                            let response = super::hover_button(ui, text)
                                                 .on_hover_text(format!("{length}\n{}", tr!("history.click_to_edit")));
                                             if response.clicked() {
                                                 open_editor = Some(EntryEditor::edit(index, e));

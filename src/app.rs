@@ -1274,8 +1274,9 @@ impl KronoLogApp {
                                         ui.vertical(|ui| {
                                             match day_entry.index {
                                                 Some(index) => {
-                                                    let response = ui
-                                                        .add(egui::Button::new(RichText::new(times).weak()).frame(false))
+                                                    // Baggrund under musen, som tiderne, så man kan
+                                                    // se, at registreringen kan rettes med et klik.
+                                                    let response = hover_button(ui, RichText::new(times).weak())
                                                         .on_hover_text(tr!("history.click_to_edit"));
                                                     if response.clicked() {
                                                         open_editor = Some(EntryEditor::edit(index, e));
