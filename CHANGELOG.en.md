@@ -3,6 +3,12 @@
 What is new in each version of KronoLog. The list can also be seen in the app
 under Settings → "What's new?".
 
+## 1.3.14 (2026-11-30)
+
+- During a call where the project is chosen (also when it was filled in from the last call with the person), the panel by the clock now shows the project's total or this week's time, including the call
+- Ctrl+Alt+K (switch project) now unfolds the compact bar right away, instead of first showing the project list in the narrow bar
+- The windows Show entries, Help, What's new? and the breathing exercise now get the same light or dark title bar as the app
+
 ## 1.3.13 (2026-11-30)
 
 - Free break per day (☰ → Daily goal, 30 min by default): this much break per day, e.g. lunch, doesn't count as time. If you take a 45 min break, only 15 min counts on Internal time. It applies from today; earlier days are unchanged

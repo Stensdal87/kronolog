@@ -3,6 +3,12 @@
 Hvad der er nyt i hver version af KronoLog. Listen kan også ses i programmet
 under Indstillinger → "Hvad er nyt?".
 
+## 1.3.14 (2026-11-30)
+
+- Under et opkald, hvor projektet er valgt (også når det er udfyldt fra sidste opkald med personen), viser menuen ved uret nu projektets tid i alt eller denne uge, inkl. opkaldet
+- Ctrl+Alt+K (skift projekt) folder nu den sammenfoldede bjælke ud med det samme, i stedet for først at vise projektlisten i den smalle bjælke
+- Vinduerne Vis registreringer, Hjælp, Hvad er nyt? og åndedrætsøvelsen får nu samme lyse eller mørke titellinje som programmet
+
 ## 1.3.13 (2026-11-30)
 
 - Fri pause pr. dag (☰ → Dagsmål, 30 min som standard): så meget pause om dagen, fx frokost, tæller ikke som tid. Holder du 45 min pause, tæller kun 15 min på Intern tid. Det gælder fra i dag; tidligere dage står uændret
