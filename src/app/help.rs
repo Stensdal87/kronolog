@@ -67,11 +67,76 @@ impl Topic {
         tr!(&key)
     }
 
+    /// Skærmbilledet til emnet (`assets/help/<sprog>/<navn>.png`), hvis der er et.
+    fn screenshot(self) -> Option<&'static str> {
+        match self {
+            Topic::Start => Some("start"),
+            Topic::Switch => Some("move"),
+            Topic::Pause => Some("call"),
+            Topic::History => Some("history"),
+            Topic::Billing => Some("week"),
+            Topic::Lists => Some("lists"),
+            Topic::Export => Some("export"),
+            Topic::Bar => Some("bar"),
+            Topic::Shortcuts => Some("shortcuts"),
+            Topic::Away => Some("away"),
+            Topic::Breathing => Some("breathing"),
+            // Systembakkens menu kan ikke fotograferes som et vindue.
+            Topic::Tray => None,
+        }
+    }
+
     /// Matcher emnet søgningen (titel eller tekst, uden hensyn til store/små bogstaver)?
     fn matches(self, search: &str) -> bool {
         let search = search.trim().to_lowercase();
         search.is_empty() || self.title().to_lowercase().contains(&search) || self.body().to_lowercase().contains(&search)
     }
+}
+
+/// Skærmbillederne til hjælpen, bygget ind i programmet. De tages med
+/// `tools/help-screenshots.ps1` (demodata fra `demo.rs`) på dansk og engelsk.
+macro_rules! screenshots {
+    ($($name:literal),* $(,)?) => {
+        fn screenshot_png(name: &str, english: bool) -> Option<&'static [u8]> {
+            match (name, english) {
+                $(
+                    ($name, false) => Some(include_bytes!(concat!("../../assets/help/da/", $name, ".png"))),
+                    ($name, true) => Some(include_bytes!(concat!("../../assets/help/en/", $name, ".png"))),
+                )*
+                _ => None,
+            }
+        }
+    };
+}
+screenshots!("start", "move", "call", "history", "week", "lists", "export", "bar", "shortcuts", "away", "breathing");
+
+/// Billedet som tekstur. Indlæses første gang, det vises, og gemmes i egui's
+/// hukommelse (pr. navn og sprog), så det kun afkodes én gang.
+fn screenshot_texture(ctx: &egui::Context, name: &'static str, english: bool) -> Option<egui::TextureHandle> {
+    let id = egui::Id::unique(("help_screenshot", name, english));
+    if let Some(texture) = ctx.data(|d| d.get_temp::<egui::TextureHandle>(id)) {
+        return Some(texture);
+    }
+    let icon = eframe::icon_data::from_png_bytes(screenshot_png(name, english)?).ok()?;
+    let image = egui::ColorImage::from_rgba_unmultiplied([icon.width as usize, icon.height as usize], &icon.rgba);
+    let texture = ctx.load_texture(format!("help-{name}"), image, egui::TextureOptions::LINEAR);
+    ctx.data_mut(|d| d.insert_temp(id, texture.clone()));
+    Some(texture)
+}
+
+/// Viser emnets skærmbillede under teksten, højst i fuld størrelse og ellers
+/// skaleret ned til vinduets bredde, med en tynd kant.
+fn show_screenshot(ui: &mut egui::Ui, name: &'static str) {
+    let english = !rust_i18n::locale().starts_with("da");
+    let Some(texture) = screenshot_texture(ui.ctx(), name, english) else { return };
+    let full = texture.size_vec2();
+    let width = full.x.min(ui.available_width() - 4.0).max(40.0);
+    let size = Vec2::new(width, full.y * width / full.x);
+    ui.add_space(4.0);
+    egui::Frame::new().stroke(ui.visuals().widgets.noninteractive.bg_stroke).show(ui, |ui| {
+        ui.add(egui::Image::new((texture.id(), size)));
+    });
+    ui.add_space(4.0);
 }
 
 /// "Vidste du…?": tekst (`tips.<key>`) og emnet, der forklarer mere.
@@ -202,6 +267,9 @@ impl KronoLogApp {
                                     ui.label(line);
                                     ui.add_space(2.0);
                                 }
+                                if let Some(name) = topic.screenshot() {
+                                    show_screenshot(ui, name);
+                                }
                                 if topic == Topic::Shortcuts && ui.button(tr!("help.open_shortcuts")).clicked() {
                                     open_shortcuts = true;
                                 }
@@ -269,6 +337,18 @@ mod tests {
             for (tip, _) in TIPS {
                 let key = format!("tips.{tip}");
                 assert_ne!(rust_i18n::t!(&key, locale = locale).to_string(), key, "{key} mangler på {locale}");
+            }
+        }
+    }
+
+    #[test]
+    fn every_screenshot_exists_in_both_languages_and_can_be_read() {
+        for topic in Topic::ALL {
+            let Some(name) = topic.screenshot() else { continue };
+            for english in [false, true] {
+                let png = screenshot_png(name, english).unwrap_or_else(|| panic!("{name} mangler"));
+                let icon = eframe::icon_data::from_png_bytes(png).expect("kan læses");
+                assert!(icon.width >= 300 && icon.height >= 30, "{name}: {}×{}", icon.width, icon.height);
             }
         }
     }

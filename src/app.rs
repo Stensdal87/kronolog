@@ -4,6 +4,8 @@ mod break_reminder;
 mod changelog;
 pub(crate) mod breathing;
 mod compact;
+#[cfg(debug_assertions)]
+mod demo;
 mod forgot;
 mod help;
 mod item_history;
@@ -342,7 +344,14 @@ impl KronoLogApp {
         };
         crate::i18n::apply(app.data.settings.language);
         app.data.localize_internal_names();
-        app.hotkeys = GlobalHotkeys::start(ctx, app.data.settings.shortcuts.globals());
+        // Skærmbilleder til hjælpen (kun udviklerversionen). De globale genveje
+        // registreres ikke, så den installerede kopi ikke giver "optaget".
+        #[cfg(debug_assertions)]
+        let demo = demo::from_env(&mut app, ctx);
+        #[cfg(not(debug_assertions))]
+        let demo = false;
+        let globals = if demo { Vec::new() } else { app.data.settings.shortcuts.globals() };
+        app.hotkeys = GlobalHotkeys::start(ctx, globals);
         // Var vinduet foldet sammen ved sidste lukning, har det allerede den lille
         // størrelse; den normale størrelse er gemt for sig.
         if app.data.compact {
@@ -1622,9 +1631,13 @@ impl eframe::App for KronoLogApp {
         self.rename_dialog(&ctx);
         self.shortcuts_dialog(&ctx);
         if layout == WindowLayout::Normal && self.picker.is_some() {
+            // Inden for vinduet med modalens margen; ellers gik den ud over kanten
+            // i det smalle vindue (standard 320 px bredt).
+            let room = ctx.content_rect().size() - Vec2::splat(40.0);
+            let size = Vec2::new(320.0, 380.0).min(room).max(Vec2::new(200.0, 200.0));
             let modal = egui::Modal::new(egui::Id::unique("picker_modal")).show(&ctx, |ui| {
-                ui.allocate_ui(Vec2::new(320.0, 380.0), |ui| {
-                    ui.set_min_size(Vec2::new(320.0, 380.0));
+                ui.allocate_ui(size, |ui| {
+                    ui.set_min_size(size);
                     self.project_picker(ui);
                 });
             });

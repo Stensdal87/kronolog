@@ -3,6 +3,11 @@
 What is new in each version of KronoLog. The list can also be seen in the app
 under Settings → "What's new?".
 
+## 1.3.16 (2026-12-02)
+
+- Help (F1) now has a screenshot under each topic, so it is easier to see what the text is about
+- The ⇄ window in the full window no longer pushes the project list out past the bottom of the window
+
 ## 1.3.15 (2026-11-30)
 
 - KronoLog now checks for new versions every hour and when the computer wakes from sleep, so you also hear about them if the app is never closed

@@ -39,6 +39,12 @@ impl ProjectPicker {
         Self { moving: true, ..Default::default() }
     }
 
+    /// Flyt kun tiden fra `from` (skyderen trukket et stykke ind).
+    #[cfg(debug_assertions)]
+    pub(super) fn moving_from(from: DateTime<Local>) -> Self {
+        Self { moving: true, from: Some(from), ..Default::default() }
+    }
+
     pub(super) fn starting_from(from: DateTime<Local>) -> Self {
         Self { start_from: Some(from), ..Default::default() }
     }
@@ -467,7 +473,9 @@ impl KronoLogApp {
                         )
                         .truncate(),
                     );
-                    cols[1].with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    // `Align::Min`: med `Center` blev teksten centreret lodret i al
+                    // den resterende højde og skubbede listen ud af vinduet.
+                    cols[1].with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
                         ui.add(
                             egui::Label::new(
                                 RichText::new(format!("{} ▶", tr!("picker.split_new")))

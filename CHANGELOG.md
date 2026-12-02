@@ -3,6 +3,11 @@
 Hvad der er nyt i hver version af KronoLog. Listen kan også ses i programmet
 under Indstillinger → "Hvad er nyt?".
 
+## 1.3.16 (2026-12-02)
+
+- Hjælpen (F1) har nu et skærmbillede under hvert emne, så det er lettere at se, hvad teksten handler om
+- ⇄-vinduet i det fulde vindue skubber ikke længere projektlisten ud over bunden af vinduet
+
 ## 1.3.15 (2026-11-30)
 
 - KronoLog søger nu efter nye versioner hver time og når computeren vågner af dvale, så man også får besked, hvis programmet aldrig lukkes
