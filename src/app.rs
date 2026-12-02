@@ -357,6 +357,7 @@ impl KronoLogApp {
         if app.data.compact {
             app.layout = WindowLayout::Bar;
         }
+        app.break_reminder.resume_from(&app.data, Local::now());
         ctx.set_theme(app.data.theme.to_egui());
         if app.error.is_none() {
             app.save();

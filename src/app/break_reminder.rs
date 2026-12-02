@@ -4,6 +4,7 @@
 //! `MIN_BREAK`, eller at have tiden stoppet i mindst `MIN_BREAK`.
 
 use super::*;
+use crate::data::TimeEntry;
 
 /// Så lang tid væk/uden tid før det regnes som en pause.
 const MIN_BREAK: Duration = Duration::minutes(5);
@@ -41,6 +42,19 @@ impl BreakReminder {
     pub(super) fn new() -> Self {
         let now = Local::now();
         Self { last_break: now, stopped_since: None, snoozed_until: None, prompt: None, tip: 0 }
+    }
+
+    /// Ved start: tæl videre fra dagens registreringer i stedet for fra nu, så
+    /// en genstart (f.eks. en opdatering) ikke nulstiller tællingen.
+    pub(super) fn resume_from(&mut self, data: &Data, now: DateTime<Local>) {
+        let entries: Vec<TimeEntry> = data.entries_on(now.date_naive()).into_iter().map(|e| e.entry).collect();
+        if let Some(last_break) = last_break_in(&entries) {
+            self.last_break = last_break.min(now);
+        }
+        // Står tiden stille, tæller stoppet med fra den seneste registrering.
+        if data.active.is_none() {
+            self.stopped_since = entries.iter().map(|e| e.end).max();
+        }
     }
 
     pub(super) fn is_open(&self) -> bool {
@@ -92,6 +106,24 @@ impl BreakReminder {
         self.tip = (self.tip + 1) % TIP_COUNT;
         true
     }
+}
+
+/// Hvornår den seneste pause sluttede ifølge dagens registreringer (sorteret
+/// efter start): slutningen af en Pause, starten efter et stop på mindst
+/// `MIN_BREAK`, eller dagens første registrering. `None` uden registreringer.
+fn last_break_in(entries: &[TimeEntry]) -> Option<DateTime<Local>> {
+    let mut last = None;
+    let mut covered_until: Option<DateTime<Local>> = None;
+    for e in entries {
+        if covered_until.is_none_or(|until| e.start - until >= MIN_BREAK) {
+            last = Some(e.start);
+        }
+        if e.is_note(NOTE_PAUSE) {
+            last = Some(e.end);
+        }
+        covered_until = Some(covered_until.map_or(e.end, |until| until.max(e.end)));
+    }
+    last
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -226,6 +258,45 @@ mod tests {
         r.check(at(56), Activity::Working, true, 60);
         assert!(!r.check(at(100), Activity::Working, true, 60), "6 min stop er en pause");
         assert!(r.check(at(116), Activity::Working, true, 60));
+    }
+
+    fn entry(from: i64, to: i64, note: Option<&str>) -> TimeEntry {
+        TimeEntry { project_id: 1, start: at(from), end: at(to), note: note.map(str::to_owned), ..Default::default() }
+    }
+
+    #[test]
+    fn last_break_is_found_in_the_day_s_entries() {
+        assert_eq!(last_break_in(&[]), None);
+        // Dagens første registrering, når der ikke er holdt pause.
+        assert_eq!(last_break_in(&[entry(56, 90, None), entry(94, 117, None)]), Some(at(56)), "4 min stop er ingen pause");
+        // Et stop på mindst 5 min.
+        assert_eq!(last_break_in(&[entry(0, 30, None), entry(36, 60, None)]), Some(at(36)));
+        // Slutningen af en Pause, også selvom der er arbejdet bagefter.
+        let day = [entry(0, 88, None), entry(88, 94, Some(NOTE_PAUSE)), entry(94, 120, None)];
+        assert_eq!(last_break_in(&day), Some(at(94)));
+    }
+
+    #[test]
+    fn restart_keeps_counting_from_the_day_s_entries() {
+        // Som 2026-12-02: arbejde fra 8:56, 4 min stop, og programmet genstartet kl. 9:34.
+        let mut data = Data::default();
+        // I går, så testen ikke afhænger af klokken.
+        let day = Local::now().date_naive() - Duration::days(1);
+        let start = day.and_hms_opt(8, 56, 0).unwrap().and_local_timezone(Local).single().unwrap();
+        let project = data.add_project(1, "Projekt");
+        let e = |from: i64, to: i64| TimeEntry {
+            project_id: project,
+            start: start + Duration::minutes(from),
+            end: start + Duration::minutes(to),
+            ..Default::default()
+        };
+        data.add_entry(e(0, 34));
+        data.start_from(project, start + Duration::minutes(38));
+        let mut r = BreakReminder::new();
+        let restart = start + Duration::minutes(38);
+        r.resume_from(&data, restart);
+        assert_eq!(r.last_break, start, "tæller fra 8:56, ikke fra genstarten");
+        assert!(r.check(start + Duration::minutes(45), Activity::Working, true, 45));
     }
 
     #[test]
