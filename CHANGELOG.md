@@ -3,6 +3,11 @@
 Hvad der er nyt i hver version af KronoLog. Listen kan også ses i programmet
 under Indstillinger → "Hvad er nyt?".
 
+## 1.3.17 (2026-12-03)
+
+- Noter i Historik løber ikke længere ned over den næste registrering. Hele noten vises og brydes over flere linjer, og den bliver bredere med vinduet
+- Pausepåmindelsen tæller videre, når KronoLog genstartes eller opdateres midt på dagen, i stedet for at begynde forfra
+
 ## 1.3.16 (2026-12-02)
 
 - Hjælpen (F1) har nu et skærmbillede under hvert emne, så det er lettere at se, hvad teksten handler om

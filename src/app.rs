@@ -1154,6 +1154,8 @@ impl KronoLogApp {
         let separator = tr!("history.decimal_separator");
         let label_chars = ((ui.available_width() - rest) / 7.0).max(12.0) as usize;
         egui::ScrollArea::vertical().show(ui, |ui| {
+            // Noterne brydes ved vinduets højre kant (se `grid_note`).
+            let note_right = ui.max_rect().right() - 4.0;
             egui::Grid::new("history").striped(true).show(ui, |ui| {
                 match self.history_view {
                     // Ugen er tegnet og returneret ovenfor.
@@ -1295,9 +1297,14 @@ impl KronoLogApp {
                                         Some(NOTE_PHONE) => times.push_str(" 📞"),
                                         _ => {}
                                     }
-                                    ui.horizontal(|ui| {
-                                        ui.add_space(28.0);
-                                        ui.vertical(|ui| {
+                                    // Indrykket med en margen, ikke `horizontal` + `add_space`:
+                                    // en `horizontal` i gitteret fik rækken til at regne
+                                    // med forkert højde, så noten løb ned i næste række.
+                                    let mut note_height = 0.0;
+                                    ui.vertical(|ui| {
+                                        ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
+                                        let indent = egui::Margin { left: 28, ..Default::default() };
+                                        egui::Frame::new().inner_margin(indent).show(ui, |ui| {
                                             match day_entry.index {
                                                 Some(index) => {
                                                     // Baggrund under musen, som tiderne, så man kan
@@ -1313,14 +1320,13 @@ impl KronoLogApp {
                                                         .on_hover_text(tr!("history.running"));
                                                 }
                                             }
-                                            if !e.description.is_empty() {
-                                                ui.label(RichText::new(format!("📝 {}", shorten(&e.description, label_chars + 4))).weak().small())
-                                                    .on_hover_text(&e.description);
-                                            }
+                                            note_height = grid_note(ui, &e.description, note_right);
                                         });
                                     });
                                     ui.label("");
-                                    ui.label(RichText::new(format_duration(e.duration())).monospace().weak());
+                                    top_aligned(ui, note_height, |ui| {
+                                        ui.label(RichText::new(format_duration(e.duration())).monospace().weak());
+                                    });
                                     ui.end_row();
                                 }
                             }
@@ -1347,7 +1353,9 @@ impl KronoLogApp {
                             if let Some(note) = &e.note {
                                 label = format!("{label} ({})", note_label(note));
                             }
+                            let mut note_height = 0.0;
                             ui.vertical(|ui| {
+                                ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
                                 match day_entry.index {
                                     Some(index) => {
                                         let response = ui.selectable_label(false, label).on_hover_text(tr!("history.click_to_edit"));
@@ -1371,17 +1379,18 @@ impl KronoLogApp {
                                             .on_hover_text(tr!("history.running"));
                                     }
                                 }
-                                if !e.description.is_empty() {
-                                    ui.label(RichText::new(format!("📝 {}", shorten(&e.description, 40))).weak().small())
-                                        .on_hover_text(&e.description);
-                                }
+                                note_height = grid_note(ui, &e.description, note_right);
                             });
-                            ui.label(
-                                RichText::new(format!("{}–{}", e.start.format("%H:%M"), e.end.format("%H:%M")))
-                                    .monospace()
-                                    .weak(),
-                            );
-                            ui.label(RichText::new(format_duration(e.duration())).monospace());
+                            top_aligned(ui, note_height, |ui| {
+                                ui.label(
+                                    RichText::new(format!("{}–{}", e.start.format("%H:%M"), e.end.format("%H:%M")))
+                                        .monospace()
+                                        .weak(),
+                                );
+                            });
+                            top_aligned(ui, note_height, |ui| {
+                                ui.label(RichText::new(format_duration(e.duration())).monospace());
+                            });
                             ui.end_row();
                         }
                     }
@@ -3347,6 +3356,39 @@ pub(crate) fn copy_with_notice(ctx: &egui::Context, text: String) {
     ctx.copy_text(text);
 }
 
+/// Noten under en registrering i historikkens gitter: hele teksten, brudt om
+/// ved `right` (gitterets højre kant), så den kan læses, og den bliver bredere
+/// med vinduet. Den fylder kun i højden, så kolonnen ikke bliver bredere, og
+/// tegnes hen over de tomme felter til højre (dem lægger `top_aligned` øverst).
+/// Giver noten højde (0 uden note).
+fn grid_note(ui: &mut egui::Ui, note: &str, right: f32) -> f32 {
+    let note = note.trim();
+    if note.is_empty() {
+        return 0.0;
+    }
+    let color = ui.visuals().weak_text_color();
+    let font = egui::TextStyle::Small.resolve(ui.style());
+    let width = (right - ui.cursor().left()).max(80.0);
+    let galley = ui.painter().layout(format!("📝 {note}"), font, color, width);
+    let height = galley.size().y;
+    let (rect, _) = ui.allocate_exact_size(Vec2::new(0.0, height), egui::Sense::hover());
+    ui.painter().galley(rect.min, galley, color);
+    height
+}
+
+/// Et felt i en række med en note under: indholdet øverst og samme højde som
+/// noten, så gitteret ikke centrerer det lodret ned i noten.
+fn top_aligned(ui: &mut egui::Ui, note_height: f32, add: impl FnOnce(&mut egui::Ui)) {
+    ui.vertical(|ui| {
+        // Som et felt direkte i gitteret: teksten brydes ikke, kolonnen vokser.
+        ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
+        add(ui);
+        if note_height > 0.0 {
+            ui.add_space(note_height + ui.spacing().item_spacing.y);
+        }
+    });
+}
+
 /// Giver titellinjen på et ekstra vindue (`show_viewport_immediate`) samme tema
 /// som programmet. Kaldes hvert billede inde i vinduet: temaet sendes, når
 /// vinduet er nyt eller temaet skiftes, og igen efter 0,5 s, fordi det første
@@ -3616,6 +3658,56 @@ mod tests {
         ctx.data_mut(|d| d.insert_temp(id, ("1,75".to_owned(), Pos2::ZERO, old)));
         ctx.run_ui(egui::RawInput::default(), |ui| copied_notice(ui.ctx())).drop_without_applying_deltas();
         assert!(ctx.data(|d| d.get_temp::<(String, Pos2, Instant)>(id)).is_none(), "beskeden er væk igen");
+    }
+
+    /// Historikkens fold-ud: en lang note skal brydes inden for vinduet, og
+    /// næste række skal ligge under den (før løb noten ned i næste række).
+    #[test]
+    fn long_note_stays_in_its_row() {
+        let note = "Ringede om fakturaen for november, aftalte at sende en ny med den rigtige adresse og et \
+                    andet kontaktnavn, og at vi følger op i næste uge";
+        let ctx = egui::Context::default();
+        let mut measured = (0.0, 0.0, 0.0, 0.0);
+        for _ in 0..4 {
+            let input = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(Pos2::ZERO, Vec2::new(320.0, 600.0))),
+                ..Default::default()
+            };
+            ctx.run_ui(input, |ui| {
+                egui::CentralPanel::default().show(ui, |ui| {
+                    egui::ScrollArea::vertical().show(ui, |ui| {
+                        let right = ui.max_rect().right() - 4.0;
+                        egui::Grid::new("g").striped(true).show(ui, |ui| {
+                            ui.label("Kunde / Projekt");
+                            ui.label("");
+                            ui.label("2:00:00");
+                            ui.end_row();
+                            let mut note_height = 0.0;
+                            let first = ui.vertical(|ui| {
+                                let indent = egui::Margin { left: 28, ..Default::default() };
+                                egui::Frame::new().inner_margin(indent).show(ui, |ui| {
+                                    hover_button(ui, RichText::new("08:00–08:55"));
+                                    note_height = grid_note(ui, note, right);
+                                });
+                            });
+                            ui.label("");
+                            top_aligned(ui, note_height, |ui| {
+                                ui.label("0:55:00");
+                            });
+                            ui.end_row();
+                            let next = ui.label("09:05–10:10");
+                            ui.end_row();
+                            measured = (first.response.rect.bottom(), next.rect.top(), note_height, right);
+                        });
+                    });
+                });
+            })
+            .drop_without_applying_deltas();
+        }
+        let (note_bottom, next_top, note_height, _) = measured;
+        let line = egui::TextStyle::Small.resolve(&egui::Style::default()).size;
+        assert!(note_height > 2.0 * line, "den lange note er brudt over flere linjer: {note_height}");
+        assert!(next_top >= note_bottom, "næste række ({next_top}) starter under noten ({note_bottom})");
     }
 
     fn rect(x: f32, y: f32, w: f32, h: f32) -> egui::Rect {

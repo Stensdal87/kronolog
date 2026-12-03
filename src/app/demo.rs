@@ -80,7 +80,11 @@ fn fill(data: &mut Data, english: bool) -> Demo {
     let today_date = now.date_naive();
     let midnight = |day: NaiveDate| day.and_hms_opt(0, 0, 0).and_then(|d| d.and_local_timezone(Local).single());
     // En arbejdsdag fra kl. 8 (minutter efter midnat, længde, type, note).
-    let backup = t(english, "Backup af databasen", "Database backup");
+    let backup = t(
+        english,
+        "Backup af databasen og test af gendannelse på den nye server",
+        "Database backup and a restore test on the new server",
+    );
     let till = t(english, "Kasseapparatet virker ikke", "Till not working");
     let api = t(english, "Test af API", "API testing");
     let day_plan: [(Id, i64, i64, Option<&str>, String); 8] = [
@@ -161,6 +165,12 @@ fn scene_state(app: &mut KronoLogApp, scene: &str, demo: &Demo) {
             app.history_open.insert(demo.upgrade);
             // Bred nok til alle kolonner.
             app.data.normal_size = Some([400.0, 520.0]);
+        }
+        // Alle registreringer (ikke et billede i hjælpen; til at se noterne).
+        "all" => {
+            app.tab = Tab::History;
+            app.history_view = HistoryView::All;
+            app.history_date = demo.previous_workday;
         }
         "week" => {
             app.tab = Tab::History;

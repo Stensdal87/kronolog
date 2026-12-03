@@ -3,6 +3,11 @@
 What is new in each version of KronoLog. The list can also be seen in the app
 under Settings → "What's new?".
 
+## 1.3.17 (2026-12-03)
+
+- Notes in History no longer run down over the next entry. The whole note is shown and wraps over several lines, and it gets wider with the window
+- The break reminder keeps counting when KronoLog is restarted or updated during the day, instead of starting over
+
 ## 1.3.16 (2026-12-02)
 
 - Help (F1) now has a screenshot under each topic, so it is easier to see what the text is about
