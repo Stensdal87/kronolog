@@ -358,6 +358,9 @@ impl KronoLogApp {
             app.layout = WindowLayout::Bar;
         }
         app.break_reminder.resume_from(&app.data, Local::now());
+        // Kører et opkald, som telefonen tog af sig selv (fx før en opdatering),
+        // lægges det også på af sig selv, når mikrofonen bliver fri.
+        app.auto_call = auto_call_after_start(app.data.active.as_ref());
         ctx.set_theme(app.data.theme.to_egui());
         if app.error.is_none() {
             app.save();
@@ -835,8 +838,11 @@ impl KronoLogApp {
             self.data.toggle_favorite(id);
             self.save();
         }
-        if edit_link.is_some() {
-            self.link_dialog = edit_link;
+        if let Some((item, link, browser)) = edit_link {
+            // Et nyt link får standardbrowseren fra indstillingerne; et eksisterende
+            // beholder sin egen.
+            let browser = if link.trim().is_empty() { self.data.settings.link_browser } else { browser };
+            self.link_dialog = Some((item, link, browser));
         }
         if let Some(id) = edit_budget {
             let hours = self.data.project(id).and_then(|p| p.budget_minutes).map_or(0.0, |m| m as f32 / 60.0);
@@ -1227,7 +1233,13 @@ impl KronoLogApp {
                                 } else {
                                     label_chars
                                 };
-                                let label = format!("{arrow} {}", shorten(&full, chars));
+                                let mut label = RichText::new(format!("{arrow} {}", shorten(&full, chars)));
+                                // Fra en tidligere uge og ikke krydset af: rød.
+                                let not_billed = state == BilledState::No
+                                    && self.data.needs_billing(date, *project_id, Local::now().date_naive());
+                                if not_billed {
+                                    label = label.color(ui.visuals().error_fg_color);
+                                }
                                 let mut response = ui.add(egui::Button::new(label).frame(false));
                                 if response.clicked() {
                                     toggle_fold = Some(*project_id);
@@ -1239,6 +1251,9 @@ impl KronoLogApp {
                                 };
                                 if let Some(line) = free_line.as_ref().filter(|_| self.data.is_internal(*project_id)) {
                                     hover = format!("{hover}\n{line}");
+                                }
+                                if not_billed {
+                                    hover = format!("{hover}\n{}", tr!("billing.not_billed"));
                                 }
                                 response = response.on_hover_text(hover);
                                 response.context_menu(|ui| {
@@ -1699,6 +1714,7 @@ impl KronoLogApp {
         });
 
         self.update_banner(ui, ctx);
+        self.unbilled_banner(ui);
 
         if let Some(error) = self.error.clone() {
             egui::Panel::bottom("error").show(ui, |ui| {
@@ -2320,6 +2336,9 @@ impl KronoLogApp {
                         self.mic_log.write("Opkald i gang i forvejen: telefonen røres ikke");
                     } else {
                         self.data.toggle_call();
+                        if let Some(active) = &mut self.data.active {
+                            active.auto_call = true;
+                        }
                         self.save();
                         self.mic_log.write(&format!(
                             "Telefon startet efter {:.1} s (før: {current})",
@@ -2343,6 +2362,9 @@ impl KronoLogApp {
                         self.mic_log.write(&format!("Telefon afsluttet; fortsætter: {after}"));
                     } else if self.auto_call == AutoCall::Started {
                         self.mic_log.write("Mikrofonen fri; opkaldet var allerede afsluttet i hånden");
+                    } else if in_call {
+                        // Så loggen viser, hvorfor et opkald fortsætter efter mikrofonen er fri.
+                        self.mic_log.write("Mikrofonen fri; opkaldet blev startet i hånden og afsluttes ikke af sig selv");
                     }
                     if self.auto_call == AutoCall::Started && !self.call_named && self.data.settings.call_name {
                         self.mic_log.write("Intet navn fundet i opkaldsprogrammets vinduer");
@@ -2458,6 +2480,45 @@ impl KronoLogApp {
                     if ui.button(label).clicked() {
                         self.start_update(ctx);
                     }
+                });
+            });
+        });
+    }
+
+    /// Bjælken øverst (Timer og Historik), når tider fra tidligere uger ikke er
+    /// krydset af som overført til CRM. "Vis" åbner ugen; × skjuler den i dag.
+    fn unbilled_banner(&mut self, ui: &mut egui::Ui) {
+        let today = Local::now().date_naive();
+        if !self.data.settings.unbilled_reminder || self.data.unbilled_hidden_on == Some(today) {
+            return;
+        }
+        let missing = self.data.unbilled(today);
+        let Some(&(oldest, _, _)) = missing.first() else { return };
+        let mut weeks: Vec<u32> = missing.iter().map(|(date, _, _)| date.iso_week().week()).collect();
+        weeks.dedup();
+        let weeks = weeks.iter().map(u32::to_string).collect::<Vec<_>>().join(", ");
+        let text = if missing.len() == 1 {
+            tr!("billing.banner_one", weeks = weeks)
+        } else {
+            tr!("billing.banner", count = missing.len(), weeks = weeks)
+        };
+        let red = ui.visuals().error_fg_color;
+        egui::Panel::top("unbilled").show(ui, |ui| {
+            ui.horizontal(|ui| {
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if ui.small_button("×").on_hover_text(tr!("billing.hide_today")).clicked() {
+                        self.data.unbilled_hidden_on = Some(today);
+                        self.save();
+                    }
+                    let week = oldest.iso_week().week();
+                    if ui.button(tr!("billing.show", week = week)).on_hover_text(tr!("billing.show_hint")).clicked() {
+                        self.tab = Tab::History;
+                        self.history_view = HistoryView::Week;
+                        self.history_date = oldest;
+                    }
+                    ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                        ui.add(egui::Label::new(RichText::new(format!("⚠ {text}")).color(red).strong()).wrap());
+                    });
                 });
             });
         });
@@ -3097,6 +3158,28 @@ impl KronoLogApp {
             self.save();
         }
 
+        settings_section(ui, tr!("billing.settings_title"));
+        if ui
+            .checkbox(&mut self.data.settings.unbilled_reminder, tr!("billing.settings_reminder"))
+            .on_hover_text(tr!("billing.settings_hint"))
+            .changed()
+        {
+            self.save();
+        }
+
+        settings_section(ui, tr!("link.settings_title"));
+        ui.label(tr!("link.settings_browser")).on_hover_text(tr!("link.settings_browser_hint"));
+        let mut browser = self.data.settings.link_browser;
+        egui::ComboBox::from_id_salt("settings_link_browser").selected_text(browser.label()).show_ui(ui, |ui| {
+            for choice in crate::link::Browser::ALL {
+                ui.selectable_value(&mut browser, choice, choice.label());
+            }
+        });
+        if browser != self.data.settings.link_browser {
+            self.data.settings.link_browser = browser;
+            self.save();
+        }
+
         settings_section(ui, tr!("settings.updates"));
         if ui.checkbox(&mut self.data.settings.check_updates, tr!("settings.check_updates")).changed() {
             self.save();
@@ -3354,6 +3437,15 @@ pub(crate) fn copy_with_notice(ctx: &egui::Context, text: String) {
     let at = ctx.pointer_latest_pos().unwrap_or_default();
     ctx.data_mut(|d| d.insert_temp(egui::Id::unique("copied_notice"), (text.clone(), at, Instant::now())));
     ctx.copy_text(text);
+}
+
+/// Tilstanden for automatisk telefon ved opstart: et opkald, der blev startet
+/// automatisk, afsluttes stadig automatisk; alt andet starter forfra.
+fn auto_call_after_start(active: Option<&ActiveTimer>) -> AutoCall {
+    match active {
+        Some(a) if a.is_call() && a.auto_call => AutoCall::Started,
+        _ => AutoCall::Idle,
+    }
 }
 
 /// Noten under en registrering i historikkens gitter: hele teksten, brudt om
@@ -3658,6 +3750,29 @@ mod tests {
         ctx.data_mut(|d| d.insert_temp(id, ("1,75".to_owned(), Pos2::ZERO, old)));
         ctx.run_ui(egui::RawInput::default(), |ui| copied_notice(ui.ctx())).drop_without_applying_deltas();
         assert!(ctx.data(|d| d.get_temp::<(String, Pos2, Instant)>(id)).is_none(), "beskeden er væk igen");
+    }
+
+    /// Genstart (fx opdatering) midt i et opkald, som telefonen tog af sig selv:
+    /// det skal stadig lægges på, når mikrofonen bliver fri. Før blev det regnet
+    /// for startet i hånden og kørte videre (Jacobs log, 2026-11-10 09:42).
+    #[test]
+    fn auto_call_survives_a_restart() {
+        let mut data = Data::default();
+        let c = data.add_customer("Kunde");
+        let p = data.add_project(c, "Projekt");
+        data.start(p);
+        data.toggle_call();
+        data.active.as_mut().unwrap().auto_call = true;
+        let text = serde_json::to_string(&data).unwrap();
+        let loaded: Data = serde_json::from_str(&text).unwrap();
+        assert!(auto_call_after_start(loaded.active.as_ref()) == AutoCall::Started);
+
+        // Et opkald startet i hånden røres stadig ikke.
+        data.active.as_mut().unwrap().auto_call = false;
+        assert!(auto_call_after_start(data.active.as_ref()) == AutoCall::Idle);
+        // Og efter opkaldet er der intet at afslutte.
+        data.toggle_call();
+        assert!(auto_call_after_start(data.active.as_ref()) == AutoCall::Idle);
     }
 
     /// Historikkens fold-ud: en lang note skal brydes inden for vinduet, og

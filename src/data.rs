@@ -158,6 +158,11 @@ pub struct ActiveTimer {
     /// Under et opkald: hvem man taler med, fra opkaldsprogrammets vindue (#39).
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub caller: String,
+    /// Opkaldet blev startet af sig selv, fordi et opkaldsprogram brugte
+    /// mikrofonen. Gemmes, så det også lægges på efter en genstart midt i
+    /// opkaldet (fx en opdatering); før blev det så regnet for startet i hånden.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub auto_call: bool,
 }
 
 /// Kopi af en kørende tidstagning med uret frosset (`carried_secs` = vist tid),
@@ -255,6 +260,9 @@ pub struct Data {
     /// "Vidste du…?" er skjult resten af denne dag.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tips_hidden_on: Option<NaiveDate>,
+    /// Bjælken om tider, der ikke er krydset af, er skjult resten af denne dag.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unbilled_hidden_on: Option<NaiveDate>,
     /// Gennemførte åndedrætsøvelser pr. dag, til pointene (#29).
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub breathing_done: std::collections::BTreeMap<NaiveDate, u32>,
@@ -333,6 +341,14 @@ pub struct Settings {
     /// Den fri pause gælder fra denne dag, så dage fra før den blev slået til
     /// (eller før opdateringen) står uændret. Sættes ved første indlæsning.
     pub free_break_since: Option<NaiveDate>,
+    /// Bjælke øverst, når tider fra tidligere uger ikke er krydset af (overført
+    /// til CRM). Til som standard.
+    pub unbilled_reminder: bool,
+    /// Afkrydsningen kræves fra denne dag (mandag i ugen, hvor funktionen kom),
+    /// så ældre tider, som aldrig er krydset af, ikke giver en lang liste.
+    pub billing_since: Option<NaiveDate>,
+    /// Browseren, et nyt weblink får (kan ændres pr. link).
+    pub link_browser: Browser,
 }
 
 /// Et projekt i kundeskabelonen.
@@ -397,6 +413,9 @@ impl Default for Settings {
             // Frokostpausen.
             free_break_minutes: 30,
             free_break_since: None,
+            unbilled_reminder: true,
+            billing_since: None,
+            link_browser: Browser::Default,
         }
     }
 }
@@ -475,6 +494,9 @@ impl Data {
         // Den fri pause gælder fra den første dag med en version, der kender
         // den; tidligere dage regnes ikke om.
         data.settings.free_break_since.get_or_insert_with(|| Local::now().date_naive());
+        // Afkrydsning kræves fra mandag i den første uge med en version, der
+        // kender den; ældre tider giver ingen påmindelse.
+        data.settings.billing_since.get_or_insert_with(|| monday_of(Local::now().date_naive()));
         Ok(data)
     }
 
@@ -597,6 +619,8 @@ impl Data {
     /// Giver antal nye kunder, nye projekter og nye eller ændrede links.
     pub fn import_project_list(&mut self, list: &[ListRow]) -> (usize, usize, usize) {
         let (mut customers, mut projects, mut links) = (0, 0, 0);
+        // Et link, der er nyt for kunden/projektet, får standardbrowseren.
+        let browser = self.settings.link_browser;
         for row in list {
             let (customer, project) = (row.customer.trim(), row.project.trim());
             if customer.is_empty() {
@@ -615,6 +639,9 @@ impl Data {
                 && !link.is_empty()
                 && c.link != link
             {
+                if c.link.is_empty() {
+                    c.link_browser = browser;
+                }
                 c.link = link;
                 links += 1;
             }
@@ -632,6 +659,9 @@ impl Data {
                 && !link.is_empty()
                 && p.link != link
             {
+                if p.link.is_empty() {
+                    p.link_browser = browser;
+                }
                 p.link = link;
                 links += 1;
             }
@@ -842,6 +872,7 @@ impl Data {
                 note: active.note.clone(),
                 target: CallTarget { project_id: Some(project_id), ..Default::default() },
                 previous: active.previous.clone(),
+                auto_call: active.auto_call,
                 ..Default::default()
             }
         } else {
@@ -1408,6 +1439,38 @@ impl Data {
         }
     }
 
+    /// Skal projektets tid den dag være krydset af, og er den ikke det? Kun
+    /// tidligere uger fra `billing_since` (den igangværende uge er man stadig
+    /// i gang med), og ikke Intern tid, som ikke registreres videre.
+    pub fn needs_billing(&self, date: NaiveDate, project_id: Id, today: NaiveDate) -> bool {
+        let since = self.settings.billing_since.is_some_and(|since| date >= since);
+        since && date < monday_of(today) && !self.is_internal(project_id)
+    }
+
+    /// Tider fra tidligere uger, der ikke er krydset af eller er ændret siden
+    /// (dato, projekt, tilstand), ældste først. Højst de sidste `UNBILLED_WEEKS`
+    /// uger, så det ikke bliver tungt at regne ud.
+    pub fn unbilled(&self, today: NaiveDate) -> Vec<(NaiveDate, Id, BilledState)> {
+        let this_monday = monday_of(today);
+        let Some(since) = self.settings.billing_since else { return Vec::new() };
+        let mut date = since.max(this_monday - Duration::weeks(UNBILLED_WEEKS));
+        let mut missing = Vec::new();
+        while date < this_monday {
+            for (project_id, time) in self.totals_on(date) {
+                if !self.needs_billing(date, project_id, today) {
+                    continue;
+                }
+                let rounded = self.rounded(date, project_id, time).time;
+                match self.billed_state(date, project_id, rounded) {
+                    BilledState::Yes => {}
+                    state => missing.push((date, project_id, state)),
+                }
+            }
+            date += Duration::days(1);
+        }
+        missing
+    }
+
     /// Kryds af med den afrundede tid nu (`Some`), eller fjern krydset (`None`).
     pub fn set_billed(&mut self, date: NaiveDate, project_id: Id, rounded: Option<Duration>) {
         self.billed.retain(|b| !(b.date == date && b.project_id == project_id));
@@ -1551,6 +1614,14 @@ fn same_name(a: &str, b: &str) -> bool {
 /// Huller kortere end dette vises ikke i Historik.
 pub const GAP_MIN: Duration = Duration::minutes(5);
 
+/// Så mange uger tilbage regnes manglende afkrydsninger med (`Data::unbilled`).
+pub const UNBILLED_WEEKS: i64 = 8;
+
+/// Mandagen i ugen, `date` ligger i.
+pub fn monday_of(date: NaiveDate) -> NaiveDate {
+    date - Duration::days(date.weekday().num_days_from_monday() as i64)
+}
+
 pub fn round_up_quarter(d: Duration) -> Duration {
     let quarter = 15 * 60;
     let secs = d.num_seconds().max(0);
@@ -1613,6 +1684,41 @@ mod tests {
         assert_eq!(h(0), "0,00");
         assert_eq!(h(10), "0,17", "ikke-kvarter afrundes til to decimaler");
         assert_eq!(format_decimal_hours(Duration::minutes(30), "."), "0.50");
+    }
+
+    #[test]
+    fn unbilled_times_from_earlier_weeks_since_the_start_week() {
+        let mut data = Data::default();
+        let c = data.add_customer("Kunde");
+        let (a, b) = (data.add_project(c, "A"), data.add_project(c, "B"));
+        let internal = data.internal_project_id();
+        // Torsdag; uge 49 begynder mandag den 30. november.
+        let today = NaiveDate::from_ymd_opt(2026, 12, 3).unwrap();
+        let at = |date: NaiveDate, hour: u32| date.and_hms_opt(hour, 0, 0).unwrap().and_local_timezone(Local).unwrap();
+        let add = |data: &mut Data, project_id: Id, date: NaiveDate| {
+            data.add_entry(TimeEntry { project_id, start: at(date, 9), end: at(date, 10), ..Default::default() });
+        };
+        let old = NaiveDate::from_ymd_opt(2026, 11, 18).unwrap(); // uge 47, før start
+        let last_week = NaiveDate::from_ymd_opt(2026, 11, 26).unwrap(); // uge 48
+        let this_week = NaiveDate::from_ymd_opt(2026, 12, 1).unwrap();
+        for date in [old, last_week, this_week] {
+            add(&mut data, a, date);
+        }
+        add(&mut data, b, last_week);
+        add(&mut data, internal, last_week);
+        data.settings.billing_since = Some(NaiveDate::from_ymd_opt(2026, 11, 23).unwrap());
+
+        let missing: Vec<(NaiveDate, Id)> = data.unbilled(today).into_iter().map(|(d, p, _)| (d, p)).collect();
+        assert_eq!(missing, vec![(last_week, a), (last_week, b)], "kun uge 48, ikke Intern tid eller denne uge");
+        assert!(data.needs_billing(last_week, a, today));
+        assert!(!data.needs_billing(old, a, today), "før funktionen kom");
+        assert!(!data.needs_billing(this_week, a, today), "den igangværende uge");
+
+        data.set_billed(last_week, a, Some(Duration::hours(1)));
+        data.set_billed(last_week, b, Some(Duration::minutes(45)));
+        let missing = data.unbilled(today);
+        assert_eq!(missing.len(), 1, "B er krydset af med en anden tid");
+        assert_eq!(missing[0].2, BilledState::Changed(Duration::minutes(45)));
     }
 
     fn active_since(project_id: Option<Id>, minutes: i64) -> Option<ActiveTimer> {
@@ -2397,11 +2503,16 @@ mod tests {
         let shared = crate::project_list::parse_csv(&crate::project_list::to_csv(&from.project_list()));
 
         let mut to = Data::default();
+        to.settings.link_browser = Browser::Edge;
         let mine = to.add_customer("ACME");
         let web = to.add_project(mine, "web");
         to.set_project_link(web, "https://old.example.com", Browser::Chrome);
         assert_eq!(to.import_project_list(&shared), (0, 1, 2), "App er ny; kundens og Webs link");
-        assert_eq!(to.customer_link(mine).map(|l| l.target), Some("https://sf.example.com/acme"));
+        assert_eq!(
+            to.customer_link(mine),
+            Some(Link { target: "https://sf.example.com/acme", browser: Browser::Edge }),
+            "et nyt link får standardbrowseren fra indstillingerne"
+        );
         assert_eq!(to.link_for(web), Some(Link { target: "https://sf.example.com/web", browser: Browser::Chrome }), "linket opdateres; browseren er ens egen");
         let app = to.visible_projects().find(|p| p.name == "App").unwrap().id;
         assert_eq!(to.link_for(app).map(|l| l.target), Some("https://sf.example.com/acme"), "uden eget link: kundens");

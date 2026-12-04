@@ -8,7 +8,7 @@
 use chrono::Timelike;
 
 use super::*;
-use crate::data::TimeEntry;
+use crate::data::{TimeEntry, monday_of};
 
 /// Demodata og scenen fra miljøet, hvis udviklerversionen er startet til det.
 /// Kun med en testmappe, så de rigtige data aldrig røres.
@@ -117,6 +117,16 @@ fn fill(data: &mut Data, english: bool) -> Demo {
     // Et timebudget, der næsten er brugt (gul procent og advarsel fra 90 %).
     let used = data.project_total(integration).num_minutes();
     data.set_budget(integration, Some(((used * 100 / 93) / 60 * 60) as u32));
+    // Afkrydsning kræves fra sidste uge, som ikke er krydset helt af (rød bjælke).
+    data.settings.billing_since = Some(monday_of(today_date) - Duration::weeks(1));
+    let last_monday = monday_of(today_date) - Duration::weeks(1);
+    for day in 0..3 {
+        let date = last_monday + Duration::days(day);
+        for (project, time) in data.totals_on(date) {
+            let rounded = data.rounded(date, project, time).time;
+            data.set_billed(date, project, Some(rounded));
+        }
+    }
     // Krydset af i de forrige dage af ugen; én er ændret bagefter (⚠).
     let monday = today_date - Duration::days(today_date.weekday().num_days_from_monday() as i64);
     let mut date = monday;
@@ -175,6 +185,13 @@ fn scene_state(app: &mut KronoLogApp, scene: &str, demo: &Demo) {
         "week" => {
             app.tab = Tab::History;
             app.history_view = HistoryView::Week;
+            app.data.normal_size = Some([400.0, 520.0]);
+        }
+        // Sidste uge med røde tider, der mangler flueben (ikke et billede i hjælpen).
+        "lastweek" => {
+            app.tab = Tab::History;
+            app.history_view = HistoryView::Week;
+            app.history_date = demo.previous_workday - Duration::weeks(1);
             app.data.normal_size = Some([400.0, 520.0]);
         }
         "lists" => app.open_item_history(Scope::Customer(demo.nordlys)),

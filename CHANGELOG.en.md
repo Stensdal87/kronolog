@@ -3,6 +3,12 @@
 What is new in each version of KronoLog. The list can also be seen in the app
 under Settings → "What's new?".
 
+## 1.3.18 (2026-12-04)
+
+- Times from earlier weeks that are not checked off as recorded in the CRM are now shown in red in History, and a red bar at the top says how many are missing, with a button to open the week. It applies from this week; Internal time does not count. Can be turned off under ☰ → Checking off
+- Choose under ☰ → Links which browser new web links open in. It can still be changed on each link
+- A call that the phone picked up by itself is now also ended by itself, even if KronoLog was updated or restarted during the call. Before, the call kept running, and the next calls were added to it
+
 ## 1.3.17 (2026-12-03)
 
 - Notes in History no longer run down over the next entry. The whole note is shown and wraps over several lines, and it gets wider with the window

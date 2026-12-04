@@ -3,6 +3,12 @@
 Hvad der er nyt i hver version af KronoLog. Listen kan også ses i programmet
 under Indstillinger → "Hvad er nyt?".
 
+## 1.3.18 (2026-12-04)
+
+- Tider fra tidligere uger, der ikke er krydset af som registreret i CRM, står nu med rødt i Historik, og en rød bjælke øverst siger, hvor mange der mangler, med en knap til ugen. Det gælder fra denne uge; Intern tid tæller ikke. Kan slås fra under ☰ → Afkrydsning
+- Vælg under ☰ → Links, hvilken browser nye weblinks åbner i. Den kan stadig ændres på hvert link
+- Et opkald, som telefonen tog af sig selv, lægges nu også på af sig selv, selvom KronoLog blev opdateret eller genstartet midt i opkaldet. Før fortsatte opkaldet, og de næste opkald blev lagt sammen med det
+
 ## 1.3.17 (2026-12-03)
 
 - Noter i Historik løber ikke længere ned over den næste registrering. Hele noten vises og brydes over flere linjer, og den bliver bredere med vinduet

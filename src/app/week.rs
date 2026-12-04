@@ -30,10 +30,7 @@ pub(super) fn week_rows(data: &Data, monday: NaiveDate) -> Vec<(Id, [Option<Dura
     rows
 }
 
-/// Mandagen i ugen med `date`.
-pub(super) fn monday_of(date: NaiveDate) -> NaiveDate {
-    date - Duration::days(date.weekday().num_days_from_monday() as i64)
-}
+pub(super) use crate::data::monday_of;
 
 impl KronoLogApp {
     pub(super) fn week_view(&mut self, ui: &mut egui::Ui) {
@@ -138,6 +135,11 @@ impl KronoLogApp {
                         let state = self.data.billed_state(date, *project_id, time);
                         let mut text = cell(shown_time(time));
                         let hover = match state {
+                            // Fra en tidligere uge og stadig ikke krydset af: rød.
+                            BilledState::No if self.data.needs_billing(date, *project_id, today) => {
+                                text = text.color(ui.visuals().error_fg_color);
+                                format!("{}\n{}", tr!("billing.not_billed"), tr!("week.click_to_bill"))
+                            }
                             BilledState::No => tr!("week.click_to_bill"),
                             BilledState::Yes => {
                                 text = text.color(BILLED_COLOR);

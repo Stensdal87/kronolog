@@ -1091,6 +1091,42 @@ update.up_to_date:
 update.failed:
   da: "Kunne ikke søge efter opdateringer."
   en: "Could not check for updates."
+link.settings_title:
+  da: "Links"
+  en: "Links"
+link.settings_browser:
+  da: "Nye weblinks åbner i:"
+  en: "New web links open in:"
+link.settings_browser_hint:
+  da: "Browseren, der er valgt, når du giver en kunde eller et projekt et nyt weblink. Den kan stadig ændres på hvert link."
+  en: "The browser selected when you give a customer or project a new web link. It can still be changed on each link."
+billing.banner:
+  da: "%{count} tider fra uge %{weeks} mangler flueben"
+  en: "%{count} times from week %{weeks} are missing a check mark"
+billing.banner_one:
+  da: "1 tid fra uge %{weeks} mangler flueben"
+  en: "1 time from week %{weeks} is missing a check mark"
+billing.show:
+  da: "Vis uge %{week}"
+  en: "Show week %{week}"
+billing.show_hint:
+  da: "Åbner ugen i Historik. Klik på en rød tid for at krydse den af, når den er registreret i CRM."
+  en: "Opens the week in History. Click a red time to check it off once it is recorded in the CRM."
+billing.hide_today:
+  da: "Skjul resten af dagen"
+  en: "Hide for the rest of the day"
+billing.not_billed:
+  da: "Ikke krydset af som registreret i CRM"
+  en: "Not checked off as recorded in the CRM"
+billing.settings_title:
+  da: "Afkrydsning"
+  en: "Checking off"
+billing.settings_reminder:
+  da: "Påmind om tider fra tidligere uger, der ikke er krydset af"
+  en: "Remind me of times from earlier weeks that are not checked off"
+billing.settings_hint:
+  da: "En rød bjælke øverst viser, hvor mange tider fra de forrige uger der mangler flueben. Gælder fra den uge, funktionen kom; Intern tid tæller ikke."
+  en: "A red bar at the top shows how many times from the previous weeks are missing a check mark. Applies from the week the feature arrived; Internal time does not count."
 update.later:
   da: "Senere (vises igen i morgen)"
   en: "Later (shown again tomorrow)"
@@ -1245,8 +1281,8 @@ help.billing:
   da: "Afrunding og afkrydsning"
   en: "Rounding and ticking off"
 help.billing_body:
-  da: "• Afrundet runder tiden op til nærmeste påbegyndte kvarter. Klik på tiden for at runde ned i stedet.\n• Sæt flueben, når tiden er overført, f.eks. til fakturering. Ændres tiden bagefter, viser ⚠, hvor meget der mangler eller er for meget."
-  en: "• Rounded rounds the time up to the nearest started quarter. Click the time to round down instead.\n• Tick the box when the time has been transferred, e.g. for invoicing. If the time changes afterwards, ⚠ shows how much is missing or too much."
+  da: "• Afrundet runder tiden op til nærmeste påbegyndte kvarter. Klik på tiden for at runde ned i stedet.\n• Sæt flueben, når tiden er overført, f.eks. til fakturering. Ændres tiden bagefter, viser ⚠, hvor meget der mangler eller er for meget.\n• Tider fra tidligere uger uden flueben står med rødt, og en rød bjælke øverst siger, hvor mange der mangler. \"Vis uge\" åbner ugen. Intern tid tæller ikke med, og det gælder fra den uge, funktionen kom. Slås fra under ☰ → Afkrydsning."
+  en: "• Rounded rounds the time up to the nearest started quarter. Click the time to round down instead.\n• Tick the box when the time has been transferred, e.g. for invoicing. If the time changes afterwards, ⚠ shows how much is missing or too much.\n• Times from earlier weeks without a check mark are shown in red, and a red bar at the top says how many are missing. \"Show week\" opens the week. Internal time does not count, and it applies from the week the feature arrived. Turn it off under ☰ → Checking off."
 help.lists:
   da: "Kunder og projekter"
   en: "Customers and projects"
