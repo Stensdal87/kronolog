@@ -3,6 +3,11 @@
 What is new in each version of KronoLog. The list can also be seen in the app
 under Settings → "What's new?".
 
+## 1.3.19 (2026-12-08)
+
+- When switching or moving the project and searching for a customer, you can now create a new project under the customer, as on the Timer tab
+- The Discard button in the call window no longer lands on top of Later when several calls are selected in a narrow window
+
 ## 1.3.18 (2026-12-04)
 
 - Times from earlier weeks that are not checked off as recorded in the CRM are now shown in red in History, and a red bar at the top says how many are missing, with a button to open the week. It applies from this week; Internal time does not count. Can be turned off under ☰ → Checking off

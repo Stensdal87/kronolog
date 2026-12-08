@@ -3,6 +3,11 @@
 Hvad der er nyt i hver version af KronoLog. Listen kan også ses i programmet
 under Indstillinger → "Hvad er nyt?".
 
+## 1.3.19 (2026-12-08)
+
+- Når man skifter eller flytter projekt og søger efter en kunde, kan man nu oprette et nyt projekt under kunden, som i Timer-fanen
+- Kassér-knappen i opkaldsvinduet lægger sig ikke længere oven på Senere, når flere opkald er valgt i et smalt vindue
+
 ## 1.3.18 (2026-12-04)
 
 - Tider fra tidligere uger, der ikke er krydset af som registreret i CRM, står nu med rødt i Historik, og en rød bjælke øverst siger, hvor mange der mangler, med en knap til ugen. Det gælder fra denne uge; Intern tid tæller ikke. Kan slås fra under ☰ → Afkrydsning

@@ -25,6 +25,8 @@ pub(super) struct ProjectPicker {
     search: String,
     new_customer: String,
     new_project: String,
+    /// Nyt projekt under en kunde i søgeresultatet, som i projektlisten.
+    new_for: HashMap<Id, String>,
     focused: bool,
     /// Flyt den kørende tidstagning i stedet for at starte en ny (issue #10).
     moving: bool,
@@ -508,6 +510,8 @@ impl KronoLogApp {
         }
 
         let mut matches = Vec::new();
+        let mut new_for: Option<(String, String)> = None;
+        let mut typing_new = false;
         let complete = !picker.new_customer.trim().is_empty() && !picker.new_project.trim().is_empty();
         // "Nyt projekt" nederst; søgeresultaterne fylder pladsen ovenover.
         ui.with_layout(egui::Layout::bottom_up(egui::Align::Min), |ui| {
@@ -553,6 +557,23 @@ impl KronoLogApp {
                                 chosen = Some(project.id);
                             }
                         }
+                        // Under søgning: en linje til et nyt projekt hos kunden.
+                        if !picker.search.trim().is_empty() {
+                            ui.horizontal(|ui| {
+                                ui.add_space(12.0);
+                                let text = picker.new_for.entry(customer.id).or_default();
+                                let response = ui.add(
+                                    egui::TextEdit::singleline(text)
+                                        .hint_text(tr!("list.new_project"))
+                                        .desired_width(ui.available_width() - 30.0),
+                                );
+                                let enter = response.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+                                typing_new |= response.has_focus() || response.lost_focus();
+                                if (ui.button("+").clicked() || enter) && !text.trim().is_empty() {
+                                    new_for = Some((customer.name.clone(), text.trim().to_owned()));
+                                }
+                            });
+                        }
                     }
                     if matches.is_empty() {
                         ui.label(RichText::new(tr!("picker.no_match")).weak());
@@ -561,7 +582,10 @@ impl KronoLogApp {
             });
         });
 
-        if ui.input(|i| i.key_pressed(egui::Key::Enter)) {
+        if let Some((customer, project)) = new_for {
+            // Findes projektet allerede hos kunden, genbruges det.
+            chosen = self.data.resolve_target(&CallTarget { customer, project, ..Default::default() });
+        } else if !typing_new && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
             if !picker.search.trim().is_empty() && matches.len() == 1 && active_project != Some(matches[0]) {
                 chosen = Some(matches[0]);
             } else if complete {

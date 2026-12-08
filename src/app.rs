@@ -1891,6 +1891,15 @@ impl KronoLogApp {
             ui.add_space(4.0);
 
             let complete = self.data.target_is_complete(&target) && count > 0;
+            let (discard_label, discard_hint) = if count > 1 {
+                (tr!("call.discard_many", count = count), tr!("call.discard_many_hint"))
+            } else {
+                (tr!("call.discard"), tr!("call.discard_hint"))
+            };
+            // Kassér står i højre side af rækken, men kun hvis der er plads. Ellers lagde den sig
+            // oven på "Senere" i et smalt vindue (flere opkald giver længere tekster); så får den
+            // sin egen linje.
+            let mut discard_below = false;
             ui.horizontal(|ui| {
                 let register = if count > 1 { tr!("call.register_many", count = count) } else { tr!("call.register") };
                 confirm |= ui
@@ -1900,17 +1909,23 @@ impl KronoLogApp {
                 if ui.button(tr!("call.later")).on_hover_text("Esc").clicked() {
                     ui.close();
                 }
+                if ui.available_width() < button_width(ui, &discard_label) + ui.spacing().item_spacing.x {
+                    discard_below = true;
+                    return;
+                }
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    let (label, hint) = if count > 1 {
-                        (tr!("call.discard_many", count = count), tr!("call.discard_many_hint"))
-                    } else {
-                        (tr!("call.discard"), tr!("call.discard_hint"))
-                    };
-                    if ui.add_enabled(count > 0, egui::Button::new(label)).on_hover_text(hint).clicked() {
+                    if ui.add_enabled(count > 0, egui::Button::new(&discard_label)).on_hover_text(&discard_hint).clicked() {
                         discard = true;
                     }
                 });
             });
+            if discard_below {
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
+                    if ui.add_enabled(count > 0, egui::Button::new(&discard_label)).on_hover_text(&discard_hint).clicked() {
+                        discard = true;
+                    }
+                });
+            }
             if ui.input(|i| i.key_pressed(egui::Key::Enter)) {
                 // Har søgningen kun ét træf, vælger Enter det.
                 if !complete && !self.dialog_search.trim().is_empty() && matches.len() == 1 {
@@ -3390,6 +3405,17 @@ impl KronoLogApp {
 /// et valgt eksisterende projekt.
 /// 🗕 i topbjælken. Folder man sammen til den lodrette bjælke, står stregen
 /// lodret ude i højre side i stedet for vandret i bunden.
+/// Bredden af en almindelig knap med `text`, før den tegnes.
+fn button_width(ui: &egui::Ui, text: &str) -> f32 {
+    let galley = egui::WidgetText::from(text).into_galley(
+        ui,
+        Some(egui::TextWrapMode::Extend),
+        f32::INFINITY,
+        egui::TextStyle::Button,
+    );
+    galley.size().x + 2.0 * ui.spacing().button_padding.x
+}
+
 fn fold_button(ui: &mut egui::Ui, vertical: bool) -> egui::Response {
     if !vertical {
         return ui.button("🗕");
