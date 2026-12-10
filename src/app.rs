@@ -1783,7 +1783,8 @@ impl KronoLogApp {
         let mut discard = false;
 
         let modal = egui::Modal::new(egui::Id::unique("call_dialog")).show(ctx, |ui| {
-            ui.set_width(270.0);
+            // Følger hovedvinduets bredde, så opkaldslinjerne ikke brydes, når vinduet gøres bredere.
+            ui.set_width((ctx.content_rect().width() - 48.0).clamp(270.0, 560.0));
             ui.heading(tr!("common.phone_call"));
             let when = |c: &crate::data::UnassignedEntry| {
                 format!(
