@@ -3,6 +3,11 @@
 Hvad der er nyt i hver version af KronoLog. Listen kan også ses i programmet
 under Indstillinger → "Hvad er nyt?".
 
+## 1.3.20 (2026-12-10)
+
+- Indstillingerne er delt i grupper med ikoner, der kan foldes sammen og viser en kort status, og der er et søgefelt øverst. De glider ind over resten af vinduet og har bedre plads
+- Opkaldsvinduet bliver bredere, når hovedvinduet gøres bredere, så opkaldene står på én linje
+
 ## 1.3.19 (2026-12-08)
 
 - Når man skifter eller flytter projekt og søger efter en kunde, kan man nu oprette et nyt projekt under kunden, som i Timer-fanen

@@ -37,6 +37,8 @@ use crate::data::{NOTE_PHONE, BilledState, Scope, format_length, note_label, Act
 /// Hvor ofte en kørende timers "sidst set" gemmes.
 const HEARTBEAT: StdDuration = StdDuration::from_secs(30);
 
+/// Største bredde på indstillingerne; i et smalt vindue dækker de hele bredden.
+const SETTINGS_WIDTH: f32 = 340.0;
 const ACCENT: Color32 = Color32::from_rgb(70, 160, 230);
 /// Dagsmålets ring og tekst.
 const GOAL_COLOR: Color32 = Color32::from_rgb(80, 170, 100);
@@ -231,6 +233,8 @@ pub struct KronoLogApp {
     sleep_prompt: Option<SleepPrompt>,
     /// Tekstfeltet til et nyt projekt i kundeskabelonen.
     new_template_project: String,
+    /// Søgningen øverst i indstillingerne.
+    settings_search: String,
 }
 
 /// Tidstagningen der blev stoppet, da computeren gik i dvale.
@@ -341,6 +345,7 @@ impl KronoLogApp {
             was_on_pause: false,
             sleep_prompt: None,
             new_template_project: String::new(),
+            settings_search: String::new(),
         };
         crate::i18n::apply(app.data.settings.language);
         app.data.localize_internal_names();
@@ -1727,28 +1732,10 @@ impl KronoLogApp {
             });
         }
 
-        let mut settings_open = self.settings_open;
-        egui::Panel::left("settings")
-            .resizable(false)
-            .drag_to_open(false)
-            .exact_size(210.0)
-            .show_collapsible(ui, &mut settings_open, |ui| {
-                // Indstillingerne er højere end et lavt vindue; scroll i stedet for at skære af.
-                // En fast scrollbar: egui's standard ("flydende") er usynlig, indtil musen
-                // er over den, så man ikke kan se, at der er mere.
-                ui.spacing_mut().scroll = egui::style::ScrollStyle::solid();
-                egui::ScrollArea::vertical()
-                    .auto_shrink(false)
-                    .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysVisible)
-                    .show(ui, |ui| {
-                        // Hold indholdet inden for panelet (ellers skubber de brede
-                        // skydere scrollbaren ud over kanten, hvor den ikke ses).
-                        ui.set_max_width(ui.available_width());
-                        ui.spacing_mut().slider_width = 80.0;
-                        self.settings_panel(ui, ctx);
-                    });
-            });
-        self.settings_open = settings_open;
+        // Indstillingerne glider ind fra venstre som et lag over resten af vinduet, så de kan
+        // være bredere end et sidepanel (man behøver ikke bruge programmet imens).
+        let settings_rect = ui.available_rect_before_wrap();
+        let shown = ctx.animate_bool_responsive(egui::Id::unique("settings_slide"), self.settings_open);
 
         if self.tab == Tab::Timer {
             self.tip_line(ui);
@@ -1757,6 +1744,37 @@ impl KronoLogApp {
             Tab::Timer => self.timer_tab(ui),
             Tab::History => self.history_tab(ui),
         });
+        if shown > 0.0 {
+            let width = settings_rect.width().clamp(210.0, SETTINGS_WIDTH);
+            let left = settings_rect.left() - width * (1.0 - shown);
+            egui::Area::new(egui::Id::unique("settings"))
+                .order(egui::Order::Foreground)
+                .fixed_pos(Pos2::new(left, settings_rect.top()))
+                .constrain(false)
+                .show(ctx, |ui| {
+                    egui::Frame::side_top_panel(ui.style())
+                        .stroke(ui.visuals().window_stroke)
+                        .show(ui, |ui| {
+                            let inner = Vec2::new(width - 16.0, settings_rect.height() - 4.0);
+                            ui.set_min_size(inner);
+                            ui.set_max_size(inner);
+                            // Indstillingerne er højere end et lavt vindue; scroll i stedet for at skære af.
+                            // En fast scrollbar: egui's standard ("flydende") er usynlig, indtil musen
+                            // er over den, så man ikke kan se, at der er mere.
+                            ui.spacing_mut().scroll = egui::style::ScrollStyle::solid();
+                            egui::ScrollArea::vertical()
+                                .auto_shrink(false)
+                                .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysVisible)
+                                .show(ui, |ui| {
+                                    // Hold indholdet inden for panelet (ellers skubber de brede
+                                    // skydere scrollbaren ud over kanten, hvor den ikke ses).
+                                    ui.set_max_width(ui.available_width());
+                                    ui.spacing_mut().slider_width = 120.0;
+                                    self.settings_panel(ui, ctx);
+                                });
+                        });
+                });
+        }
     }
 }
 
@@ -2828,8 +2846,160 @@ impl KronoLogApp {
     fn settings_panel(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
         ui.add_space(6.0);
         ui.heading(tr!("settings.title"));
-        ui.add_space(10.0);
+        ui.add_space(6.0);
+        search_field(ui, &mut self.settings_search);
+        ui.add_space(2.0);
 
+        // Grupper, der kan foldes sammen, med et ikon hver. Sammenfoldet viser de en kort status.
+        // Under søgning vises kun grupper, hvor navnet eller en af teksterne matcher, foldet ud.
+        let theme_status = match self.data.theme {
+            ThemeChoice::System => tr!("settings.theme_system"),
+            ThemeChoice::Light => tr!("settings.theme_light"),
+            ThemeChoice::Dark => tr!("settings.theme_dark"),
+        };
+        if self.settings_group(ui, "look", "🎨", tr!("settings.group_look"), theme_status, &[
+            tr!("settings.language"),
+            tr!("settings.theme"),
+            tr!("settings.theme_system"),
+            tr!("settings.theme_light"),
+            tr!("settings.theme_dark"),
+            tr!("settings.bar"),
+            tr!("settings.bar_horizontal"),
+            tr!("settings.bar_vertical"),
+            tr!("settings.blink"),
+            tr!("settings.tray"),
+            tr!("settings.close_to_tray"),
+        ]) {
+            self.settings_look(ui, ctx);
+        }
+        let time_status = if self.data.settings.daily_goal {
+            let day = Local::now().weekday().num_days_from_monday() as usize;
+            let minutes = self.data.settings.goal_minutes[day];
+            tr!("settings.status_goal", time = format!("{}:{:02}", minutes / 60, minutes % 60))
+        } else {
+            String::new()
+        };
+        if self.settings_group(ui, "time", "⏱", tr!("settings.group_time"), time_status, &[
+            tr!("goal.title"),
+            tr!("goal.enable"),
+            tr!("goal.free_break"),
+            tr!("settings.away"),
+            tr!("settings.away_check"),
+            tr!("settings.forgot_check"),
+            tr!("billing.settings_title"),
+            tr!("billing.settings_reminder"),
+            tr!("settings.new_customers"),
+            tr!("settings.new_customers_hint"),
+        ]) {
+            self.settings_time(ui);
+        }
+        let calls_status = on_off(self.data.settings.auto_call);
+        if self.settings_group(ui, "calls", "📞", tr!("settings.group_calls"), calls_status, &[
+            tr!("settings.calls"),
+            tr!("settings.auto_call"),
+            tr!("settings.call_apps"),
+            tr!("settings.call_name"),
+            tr!("settings.open_mic_log"),
+        ]) {
+            self.settings_calls(ui);
+        }
+        let breaks_status = if self.data.settings.break_reminder {
+            tr!("settings.status_every", minutes = self.data.settings.break_minutes)
+        } else {
+            on_off(false)
+        };
+        if self.settings_group(ui, "breaks", "☕", tr!("settings.group_breaks"), breaks_status, &[
+            tr!("settings.break_reminder"),
+            tr!("settings.break_reminder_check"),
+            tr!("breathing.window_title"),
+            tr!("settings.breathing_auto"),
+            tr!("settings.try_now"),
+        ]) {
+            self.settings_breaks(ui);
+        }
+        if self.settings_group(ui, "keys", "⌨", tr!("settings.group_keys"), String::new(), &[
+            tr!("settings.shortcuts"),
+            tr!("settings.shortcuts_button"),
+            tr!("link.settings_title"),
+            tr!("link.settings_browser"),
+        ]) {
+            self.settings_keys(ui);
+        }
+        if self.settings_group(ui, "data", "💾", tr!("settings.group_data"), String::new(), &[
+            tr!("settings.start"),
+            tr!("settings.autostart"),
+            tr!("settings.updates"),
+            tr!("settings.check_updates"),
+            tr!("changelog.open"),
+            tr!("settings.help"),
+            tr!("help.open"),
+            tr!("settings.show_tips"),
+            tr!("share.title"),
+            tr!("share.export"),
+            tr!("share.import"),
+            tr!("backup.title"),
+            tr!("backup.restore"),
+        ]) {
+            self.settings_data(ui, ctx);
+        }
+        ui.separator();
+
+        ui.add_space(20.0);
+        ui.label(RichText::new(format!("KronoLog {}", env!("CARGO_PKG_VERSION"))).weak().small());
+        ui.add_space(4.0);
+    }
+
+    /// Overskriften på en gruppe i indstillingerne: hele rækken kan klikkes og folder
+    /// gruppen ud eller sammen (huskes i `Data.settings_groups`). Giver, om den er åben.
+    /// Under søgning vises gruppen kun, hvis titlen eller et af `words` matcher, og så foldet ud.
+    fn settings_group(
+        &mut self,
+        ui: &mut egui::Ui,
+        key: &str,
+        icon: &str,
+        title: String,
+        status: String,
+        words: &[String],
+    ) -> bool {
+        let query = self.settings_search.trim().to_lowercase();
+        let searching = !query.is_empty();
+        if searching && !std::iter::once(&title).chain(words).any(|w| w.to_lowercase().contains(&query)) {
+            return false;
+        }
+        ui.add_space(2.0);
+        ui.separator();
+        let open = searching || self.data.settings_groups.iter().any(|g| g == key);
+        let row = ui.horizontal(|ui| {
+            let arrow = if open { "⏷" } else { "⏵" };
+            ui.add(egui::Label::new(RichText::new(format!("{arrow} {icon} {title}")).strong()).selectable(false));
+            if !open && !status.is_empty() {
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    ui.add(egui::Label::new(RichText::new(status).weak().small()).truncate().selectable(false));
+                });
+            }
+        });
+        let rect = row.response.rect.expand2(Vec2::new(0.0, 3.0));
+        let response = ui.interact(rect, egui::Id::unique(("settings_group", key)), egui::Sense::click());
+        if response.hovered() {
+            ui.painter().rect_filled(rect, 3.0, ui.visuals().widgets.hovered.weak_bg_fill.gamma_multiply(0.5));
+        }
+        let response = response.on_hover_cursor(egui::CursorIcon::PointingHand);
+        if response.clicked() && !searching {
+            if open {
+                self.data.settings_groups.retain(|g| g != key);
+            } else {
+                self.data.settings_groups.push(key.to_owned());
+            }
+            self.save();
+            return !open;
+        }
+        if open {
+            ui.add_space(2.0);
+        }
+        open
+    }
+
+    fn settings_look(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
         ui.label(RichText::new(tr!("settings.language")).strong());
         let mut language = self.data.settings.language;
         egui::ComboBox::from_id_salt("language")
@@ -2846,7 +3016,7 @@ impl KronoLogApp {
             self.data.localize_internal_names();
             self.save();
         }
-        settings_section(ui, tr!("settings.theme"));
+        settings_subheading(ui, tr!("settings.theme"));
         let mut theme = self.data.theme;
         ui.radio_value(&mut theme, ThemeChoice::System, tr!("settings.theme_system"));
         ui.radio_value(&mut theme, ThemeChoice::Light, tr!("settings.theme_light"));
@@ -2857,7 +3027,7 @@ impl KronoLogApp {
             self.save();
         }
         // Lodret bjælke til siden af skærmen (#19).
-        settings_section(ui, tr!("settings.bar"));
+        settings_subheading(ui, tr!("settings.bar"));
         let mut vertical = self.data.bar_vertical;
         ui.radio_value(&mut vertical, false, tr!("settings.bar_horizontal"));
         ui.radio_value(&mut vertical, true, tr!("settings.bar_vertical"));
@@ -2868,213 +3038,18 @@ impl KronoLogApp {
         if ui.checkbox(&mut self.data.settings.blink, tr!("settings.blink")).changed() {
             self.save();
         }
-        settings_section(ui, tr!("settings.start"));
-        let mut autostart = self.autostart;
-        if ui.checkbox(&mut autostart, tr!("settings.autostart")).changed() {
-            if let Err(e) = crate::autostart::set_enabled(autostart) {
-                self.error = Some(e);
-            }
-            self.autostart = crate::autostart::is_enabled();
-        }
-        settings_section(ui, tr!("settings.new_customers"));
-        ui.label(
-            RichText::new(tr!("settings.new_customers_hint"))
-                .weak()
-                .small(),
-        );
-        let mut template = self.data.settings.customer_template.clone();
-        let mut remove = None;
-        for (i, project) in template.iter_mut().enumerate() {
-            ui.horizontal(|ui| {
-                // Navnet til venstre, Auto start og × til højre.
-                let name_width = (ui.available_width() - 118.0).max(40.0);
-                ui.allocate_ui_with_layout(
-                    Vec2::new(name_width, 18.0),
-                    egui::Layout::left_to_right(egui::Align::Center),
-                    |ui| ui.add(egui::Label::new(&project.name).truncate()),
-                );
-                ui.checkbox(&mut project.auto_start, tr!("settings.auto_start"));
-                if ui.small_button("×").on_hover_text(tr!("settings.remove_template")).clicked() {
-                    remove = Some(i);
-                }
-            });
-        }
-        if let Some(i) = remove {
-            template.remove(i);
-        }
-        // Kun ét projekt kan starte automatisk: det senest markerede vinder.
-        let old = &self.data.settings.customer_template;
-        if let Some(newly) = template
-            .iter()
-            .position(|p| p.auto_start && !old.iter().any(|o| o.name == p.name && o.auto_start))
-        {
-            template.iter_mut().enumerate().for_each(|(i, p)| p.auto_start = i == newly);
-        }
-        ui.horizontal(|ui| {
-            let response = ui.add(
-                egui::TextEdit::singleline(&mut self.new_template_project)
-                    .hint_text(tr!("list.new_project"))
-                    .desired_width(ui.available_width() - 30.0),
-            );
-            let enter = response.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-            let name = self.new_template_project.trim().to_owned();
-            if (ui.button("+").clicked() || enter) && !name.is_empty() && !template.iter().any(|p| p.name == name) {
-                template.push(TemplateProject { name, auto_start: false });
-                self.new_template_project.clear();
-            }
-        });
-        if template != self.data.settings.customer_template {
-            self.data.settings.customer_template = template;
-            self.save();
-        }
-        settings_section(ui, tr!("settings.break_reminder"));
-        let mut settings = self.data.settings.clone();
-        ui.checkbox(&mut settings.break_reminder, tr!("settings.break_reminder_check"));
-        ui.add_enabled_ui(settings.break_reminder, |ui| {
-            ui.horizontal(|ui| {
-                ui.label(tr!("settings.after"));
-                ui.add(egui::Slider::new(&mut settings.break_minutes, 15..=180).step_by(5.0).suffix(" min"));
-            });
-        });
-        ui.label(
-            RichText::new(tr!("settings.break_reminder_hint"))
-                .weak()
-                .small(),
-        );
-        if settings != self.data.settings {
-            self.data.settings = settings;
-            self.save();
-        }
-        settings_section(ui, tr!("breathing.window_title"));
-        let mut settings = self.data.settings.clone();
-        let mut remove = None;
-        ui.horizontal(|ui| {
-            egui::ComboBox::from_id_salt("breathing_exercise")
-                // Panelet kan være meget smalt i første billede; aldrig negativ bredde.
-                .width((ui.available_width() - 36.0).max(40.0))
-                .selected_text(settings.breathing_exercise.label())
-                .show_ui(ui, |ui| {
-                    for exercise in Exercise::all(&settings.custom_exercises) {
-                        ui.horizontal(|ui| {
-                            // Egne øvelser kan slettes igen (#30).
-                            if let Exercise::Custom(custom) = &exercise
-                                && ui.small_button("×").on_hover_text(tr!("breathing.delete")).clicked()
-                            {
-                                remove = Some(custom.clone());
-                            }
-                            let label = exercise.label();
-                            ui.selectable_value(&mut settings.breathing_exercise, exercise, label);
-                        });
-                    }
-                });
-            if ui.button("+").on_hover_text(tr!("breathing.new_hint")).clicked() {
-                self.new_exercise = Some(Default::default());
-            }
-        });
-        if let Some(custom) = remove {
-            settings.custom_exercises.retain(|c| *c != custom);
-            if settings.breathing_exercise == Exercise::Custom(custom) {
-                settings.breathing_exercise = Exercise::default();
-            }
-        }
-        // Pointene (#29).
-        ui.label(RichText::new(self.breathing_stats().summary()).weak().small());
-        ui.horizontal(|ui| {
-            ui.label(tr!("settings.length"));
-            ui.radio_value(&mut settings.breathing_minutes, 1, "1 min");
-            ui.radio_value(&mut settings.breathing_minutes, 2, "2 min");
-        });
-        ui.checkbox(&mut settings.breathing_auto, tr!("settings.breathing_auto"));
-        if ui.add_enabled(self.breathing.is_none(), egui::Button::new(tr!("settings.try_now"))).clicked() {
-            self.start_breathing();
-        }
-        if settings != self.data.settings {
-            self.data.settings = settings;
-            self.save();
-        }
-        settings_section(ui, tr!("settings.away"));
-        let mut settings = self.data.settings.clone();
-        ui.checkbox(&mut settings.away_enabled, tr!("settings.away_check"));
-        ui.add_enabled_ui(settings.away_enabled, |ui| {
-            ui.horizontal(|ui| {
-                ui.label(tr!("settings.after"));
-                ui.add(egui::Slider::new(&mut settings.away_minutes, 5..=60).step_by(5.0).suffix(" min"));
-            });
-        });
-        ui.label(
-            RichText::new(tr!("settings.away_hint"))
-                .weak()
-                .small(),
-        );
-        // "Glemt at starte tiden?"
-        ui.checkbox(&mut settings.forgot_reminder, tr!("settings.forgot_check"));
-        ui.add_enabled_ui(settings.forgot_reminder, |ui| {
-            ui.horizontal(|ui| {
-                ui.label(tr!("settings.after"));
-                ui.add(egui::Slider::new(&mut settings.forgot_minutes, 5..=60).step_by(5.0).suffix(" min"));
-            });
-        });
-        settings_section(ui, tr!("settings.shortcuts"));
-        if ui.button(tr!("settings.shortcuts_button")).clicked() {
-            self.shortcuts_dialog = Some(ShortcutsDialog::default());
-        }
-
-        // Telefonen automatisk (#27).
-        settings_section(ui, tr!("settings.calls"));
-        ui.checkbox(&mut settings.auto_call, tr!("settings.auto_call"));
-        ui.add_enabled_ui(settings.auto_call, |ui| {
-            ui.horizontal(|ui| {
-                ui.label(tr!("settings.call_apps"));
-                // Tekstfeltet lægger sin egen margen oveni; ellers blev rækken (og hele panelet) for bred.
-                ui.add(egui::TextEdit::singleline(&mut settings.call_apps).desired_width((ui.available_width() - 50.0).max(40.0)));
-                // Vælg blandt programmer, der har brugt mikrofonen, så navnet er rigtigt (#28).
-                ui.menu_button("+", |ui| {
-                    let known = self.mic.known_apps();
-                    if known.is_empty() {
-                        ui.label(RichText::new(tr!("settings.no_mic_apps")).weak());
-                    }
-                    for app in known {
-                        if ui.button(app).clicked() {
-                            settings.call_apps = crate::mic::add_to_list(&settings.call_apps, app);
-                            ui.close();
-                        }
-                    }
-                })
-                .response
-                .on_hover_text(tr!("settings.pick_mic_app"));
-            });
-        });
-        ui.add_enabled_ui(settings.auto_call, |ui| {
-            ui.checkbox(&mut settings.call_name, tr!("settings.call_name"))
-                .on_hover_text(tr!("settings.call_name_hint"));
-        });
-        let apps = self.mic.apps().join(", ");
-        let using = if apps.is_empty() { tr!("settings.mic_free") } else { tr!("settings.mic_used_by", apps = apps) };
-        ui.label(RichText::new(format!("{}\n{using}", tr!("settings.call_apps_hint"))).weak().small());
-        // Loggen til fejlsøgning (#33).
-        if ui.small_button(tr!("settings.open_mic_log")).on_hover_text(tr!("settings.open_mic_log_hint")).clicked()
-            && let Some(folder) = self.mic_log.folder()
-        {
-            crate::updater::open_page(&folder.to_string_lossy());
-        }
-
         if self.tray.is_some() {
-            settings_section(ui, tr!("settings.tray"));
-            ui.checkbox(&mut settings.close_to_tray, tr!("settings.close_to_tray"));
-            ui.label(
-                RichText::new(tr!("settings.tray_hint"))
-                    .weak()
-                    .small(),
-            );
+            settings_subheading(ui, tr!("settings.tray"));
+            if ui.checkbox(&mut self.data.settings.close_to_tray, tr!("settings.close_to_tray")).changed() {
+                self.save();
+            }
+            ui.label(RichText::new(tr!("settings.tray_hint")).weak().small());
         }
+    }
 
-        if settings != self.data.settings {
-            self.data.settings = settings;
-            self.save();
-        }
-
+    fn settings_time(&mut self, ui: &mut egui::Ui) {
         // Dagsmål pr. ugedag: den grønne ring i uret.
-        settings_section(ui, tr!("goal.title"));
+        ui.label(RichText::new(tr!("goal.title")).strong());
         if ui.checkbox(&mut self.data.settings.daily_goal, tr!("goal.enable")).changed() {
             self.save();
         }
@@ -3126,64 +3101,192 @@ impl KronoLogApp {
         }
         ui.label(RichText::new(tr!("goal.free_break_hint")).weak().small());
 
-        // Del kunde- og projektlisten med kolleger.
-        settings_section(ui, tr!("share.title"));
-        ui.label(RichText::new(tr!("share.hint")).weak().small());
-        ui.horizontal(|ui| {
-            if ui.button(tr!("share.export")).clicked() {
-                self.export_project_list();
-            }
-            if ui.button(tr!("share.import")).clicked() {
-                self.import_project_list();
-            }
-        });
-        if let Some(message) = &self.list_message {
-            ui.label(RichText::new(message).small());
+        settings_subheading(ui, tr!("settings.away"));
+        let mut settings = self.data.settings.clone();
+        ui.checkbox(&mut settings.away_enabled, tr!("settings.away_check"));
+        if settings.away_enabled {
+            ui.horizontal(|ui| {
+                ui.label(tr!("settings.after"));
+                ui.add(egui::Slider::new(&mut settings.away_minutes, 5..=60).step_by(5.0).suffix(" min"));
+            });
+            ui.label(RichText::new(tr!("settings.away_hint")).weak().small());
+        }
+        // "Glemt at starte tiden?"
+        ui.checkbox(&mut settings.forgot_reminder, tr!("settings.forgot_check"));
+        if settings.forgot_reminder {
+            ui.horizontal(|ui| {
+                ui.label(tr!("settings.after"));
+                ui.add(egui::Slider::new(&mut settings.forgot_minutes, 5..=60).step_by(5.0).suffix(" min"));
+            });
         }
 
-        // Daglige sikkerhedskopier.
-        settings_section(ui, tr!("backup.title"));
-        ui.label(RichText::new(tr!("backup.hint", days = crate::backup::KEEP)).weak().small());
-        let backups = crate::backup::list(&self.path);
-        // Hver for sig: på én række blev de bredere end panelet, så alt indhold
-        // blev bredere og tekster i panelet blev klippet.
-        egui::ComboBox::from_id_salt("restore_backup")
-            .selected_text(tr!("backup.restore"))
-            .width((ui.available_width() - 8.0).max(60.0))
-            .show_ui(ui, |ui| {
-                if backups.is_empty() {
-                    ui.label(RichText::new(tr!("backup.none")).weak());
-                }
-                for backup in &backups {
-                    if ui.button(backup.date.format("%d-%m-%Y").to_string()).clicked() {
-                        self.restore_prompt = Some(backup.clone());
-                    }
+        settings_subheading(ui, tr!("billing.settings_title"));
+        ui.checkbox(&mut settings.unbilled_reminder, tr!("billing.settings_reminder"))
+            .on_hover_text(tr!("billing.settings_hint"));
+        if settings != self.data.settings {
+            self.data.settings = settings;
+            self.save();
+        }
+
+        settings_subheading(ui, tr!("settings.new_customers"));
+        ui.label(RichText::new(tr!("settings.new_customers_hint")).weak().small());
+        let mut template = self.data.settings.customer_template.clone();
+        let mut remove = None;
+        for (i, project) in template.iter_mut().enumerate() {
+            ui.horizontal(|ui| {
+                // Navnet til venstre, Auto start og × til højre.
+                let name_width = (ui.available_width() - 118.0).max(40.0);
+                ui.allocate_ui_with_layout(
+                    Vec2::new(name_width, 18.0),
+                    egui::Layout::left_to_right(egui::Align::Center),
+                    |ui| ui.add(egui::Label::new(&project.name).truncate()),
+                );
+                ui.checkbox(&mut project.auto_start, tr!("settings.auto_start"));
+                if ui.small_button("×").on_hover_text(tr!("settings.remove_template")).clicked() {
+                    remove = Some(i);
                 }
             });
-        if ui.button(tr!("backup.open_folder")).clicked() {
-            let folder = crate::backup::folder(&self.path);
-            let _ = std::fs::create_dir_all(&folder);
+        }
+        if let Some(i) = remove {
+            template.remove(i);
+        }
+        // Kun ét projekt kan starte automatisk: det senest markerede vinder.
+        let old = &self.data.settings.customer_template;
+        if let Some(newly) = template
+            .iter()
+            .position(|p| p.auto_start && !old.iter().any(|o| o.name == p.name && o.auto_start))
+        {
+            template.iter_mut().enumerate().for_each(|(i, p)| p.auto_start = i == newly);
+        }
+        ui.horizontal(|ui| {
+            let response = ui.add(
+                egui::TextEdit::singleline(&mut self.new_template_project)
+                    .hint_text(tr!("list.new_project"))
+                    .desired_width(ui.available_width() - 30.0),
+            );
+            let enter = response.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+            let name = self.new_template_project.trim().to_owned();
+            if (ui.button("+").clicked() || enter) && !name.is_empty() && !template.iter().any(|p| p.name == name) {
+                template.push(TemplateProject { name, auto_start: false });
+                self.new_template_project.clear();
+            }
+        });
+        if template != self.data.settings.customer_template {
+            self.data.settings.customer_template = template;
+            self.save();
+        }
+    }
+
+    fn settings_calls(&mut self, ui: &mut egui::Ui) {
+        // Telefonen automatisk (#27).
+        let mut settings = self.data.settings.clone();
+        ui.checkbox(&mut settings.auto_call, tr!("settings.auto_call"));
+        if settings.auto_call {
+            ui.horizontal(|ui| {
+                ui.label(tr!("settings.call_apps"));
+                // Tekstfeltet lægger sin egen margen oveni; ellers blev rækken (og hele panelet) for bred.
+                ui.add(egui::TextEdit::singleline(&mut settings.call_apps).desired_width((ui.available_width() - 50.0).max(40.0)));
+                // Vælg blandt programmer, der har brugt mikrofonen, så navnet er rigtigt (#28).
+                ui.menu_button("+", |ui| {
+                    let known = self.mic.known_apps();
+                    if known.is_empty() {
+                        ui.label(RichText::new(tr!("settings.no_mic_apps")).weak());
+                    }
+                    for app in known {
+                        if ui.button(app).clicked() {
+                            settings.call_apps = crate::mic::add_to_list(&settings.call_apps, app);
+                            ui.close();
+                        }
+                    }
+                })
+                .response
+                .on_hover_text(tr!("settings.pick_mic_app"));
+            });
+            ui.checkbox(&mut settings.call_name, tr!("settings.call_name"))
+                .on_hover_text(tr!("settings.call_name_hint"));
+            let apps = self.mic.apps().join(", ");
+            let using = if apps.is_empty() { tr!("settings.mic_free") } else { tr!("settings.mic_used_by", apps = apps) };
+            ui.label(RichText::new(format!("{}\n{using}", tr!("settings.call_apps_hint"))).weak().small());
+        }
+        // Loggen til fejlsøgning (#33).
+        if ui.small_button(tr!("settings.open_mic_log")).on_hover_text(tr!("settings.open_mic_log_hint")).clicked()
+            && let Some(folder) = self.mic_log.folder()
+        {
             crate::updater::open_page(&folder.to_string_lossy());
         }
-
-        settings_section(ui, tr!("settings.help"));
-        if ui.button(format!("? {}", tr!("help.open"))).clicked() {
-            self.open_help(None);
-        }
-        if ui.checkbox(&mut self.data.settings.show_tips, tr!("settings.show_tips")).changed() {
+        if settings != self.data.settings {
+            self.data.settings = settings;
             self.save();
         }
+    }
 
-        settings_section(ui, tr!("billing.settings_title"));
-        if ui
-            .checkbox(&mut self.data.settings.unbilled_reminder, tr!("billing.settings_reminder"))
-            .on_hover_text(tr!("billing.settings_hint"))
-            .changed()
-        {
-            self.save();
+    fn settings_breaks(&mut self, ui: &mut egui::Ui) {
+        ui.label(RichText::new(tr!("settings.break_reminder")).strong());
+        let mut settings = self.data.settings.clone();
+        ui.checkbox(&mut settings.break_reminder, tr!("settings.break_reminder_check"));
+        if settings.break_reminder {
+            ui.horizontal(|ui| {
+                ui.label(tr!("settings.after"));
+                ui.add(egui::Slider::new(&mut settings.break_minutes, 15..=180).step_by(5.0).suffix(" min"));
+            });
+            ui.label(RichText::new(tr!("settings.break_reminder_hint")).weak().small());
         }
 
-        settings_section(ui, tr!("link.settings_title"));
+        settings_subheading(ui, tr!("breathing.window_title"));
+        let mut remove = None;
+        ui.horizontal(|ui| {
+            egui::ComboBox::from_id_salt("breathing_exercise")
+                // Panelet kan være meget smalt i første billede; aldrig negativ bredde.
+                .width((ui.available_width() - 36.0).max(40.0))
+                .selected_text(settings.breathing_exercise.label())
+                .show_ui(ui, |ui| {
+                    for exercise in Exercise::all(&settings.custom_exercises) {
+                        ui.horizontal(|ui| {
+                            // Egne øvelser kan slettes igen (#30).
+                            if let Exercise::Custom(custom) = &exercise
+                                && ui.small_button("×").on_hover_text(tr!("breathing.delete")).clicked()
+                            {
+                                remove = Some(custom.clone());
+                            }
+                            let label = exercise.label();
+                            ui.selectable_value(&mut settings.breathing_exercise, exercise, label);
+                        });
+                    }
+                });
+            if ui.button("+").on_hover_text(tr!("breathing.new_hint")).clicked() {
+                self.new_exercise = Some(Default::default());
+            }
+        });
+        if let Some(custom) = remove {
+            settings.custom_exercises.retain(|c| *c != custom);
+            if settings.breathing_exercise == Exercise::Custom(custom) {
+                settings.breathing_exercise = Exercise::default();
+            }
+        }
+        // Pointene (#29).
+        ui.label(RichText::new(self.breathing_stats().summary()).weak().small());
+        ui.horizontal(|ui| {
+            ui.label(tr!("settings.length"));
+            ui.radio_value(&mut settings.breathing_minutes, 1, "1 min");
+            ui.radio_value(&mut settings.breathing_minutes, 2, "2 min");
+        });
+        ui.checkbox(&mut settings.breathing_auto, tr!("settings.breathing_auto"));
+        if ui.add_enabled(self.breathing.is_none(), egui::Button::new(tr!("settings.try_now"))).clicked() {
+            self.start_breathing();
+        }
+        if settings != self.data.settings {
+            self.data.settings = settings;
+            self.save();
+        }
+    }
+
+    fn settings_keys(&mut self, ui: &mut egui::Ui) {
+        ui.label(RichText::new(tr!("settings.shortcuts")).strong());
+        if ui.button(tr!("settings.shortcuts_button")).clicked() {
+            self.shortcuts_dialog = Some(ShortcutsDialog::default());
+        }
+
+        settings_subheading(ui, tr!("link.settings_title"));
         ui.label(tr!("link.settings_browser")).on_hover_text(tr!("link.settings_browser_hint"));
         let mut browser = self.data.settings.link_browser;
         egui::ComboBox::from_id_salt("settings_link_browser").selected_text(browser.label()).show_ui(ui, |ui| {
@@ -3195,8 +3298,19 @@ impl KronoLogApp {
             self.data.settings.link_browser = browser;
             self.save();
         }
+    }
 
-        settings_section(ui, tr!("settings.updates"));
+    fn settings_data(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
+        ui.label(RichText::new(tr!("settings.start")).strong());
+        let mut autostart = self.autostart;
+        if ui.checkbox(&mut autostart, tr!("settings.autostart")).changed() {
+            if let Err(e) = crate::autostart::set_enabled(autostart) {
+                self.error = Some(e);
+            }
+            self.autostart = crate::autostart::is_enabled();
+        }
+
+        settings_subheading(ui, tr!("settings.updates"));
         if ui.checkbox(&mut self.data.settings.check_updates, tr!("settings.check_updates")).changed() {
             self.save();
         }
@@ -3242,14 +3356,57 @@ impl KronoLogApp {
                 }
             }
         });
-
         if ui.button(tr!("changelog.open")).clicked() {
             self.open_changelog();
         }
 
-        ui.add_space(20.0);
-        ui.label(RichText::new(format!("KronoLog {}", env!("CARGO_PKG_VERSION"))).weak().small());
-        ui.add_space(4.0);
+        settings_subheading(ui, tr!("settings.help"));
+        if ui.button(format!("? {}", tr!("help.open"))).clicked() {
+            self.open_help(None);
+        }
+        if ui.checkbox(&mut self.data.settings.show_tips, tr!("settings.show_tips")).changed() {
+            self.save();
+        }
+
+        // Del kunde- og projektlisten med kolleger.
+        settings_subheading(ui, tr!("share.title"));
+        ui.label(RichText::new(tr!("share.hint")).weak().small());
+        ui.horizontal(|ui| {
+            if ui.button(tr!("share.export")).clicked() {
+                self.export_project_list();
+            }
+            if ui.button(tr!("share.import")).clicked() {
+                self.import_project_list();
+            }
+        });
+        if let Some(message) = &self.list_message {
+            ui.label(RichText::new(message).small());
+        }
+
+        // Daglige sikkerhedskopier.
+        settings_subheading(ui, tr!("backup.title"));
+        ui.label(RichText::new(tr!("backup.hint", days = crate::backup::KEEP)).weak().small());
+        let backups = crate::backup::list(&self.path);
+        // Hver for sig: på én række blev de bredere end panelet, så alt indhold
+        // blev bredere og tekster i panelet blev klippet.
+        egui::ComboBox::from_id_salt("restore_backup")
+            .selected_text(tr!("backup.restore"))
+            .width((ui.available_width() - 8.0).max(60.0))
+            .show_ui(ui, |ui| {
+                if backups.is_empty() {
+                    ui.label(RichText::new(tr!("backup.none")).weak());
+                }
+                for backup in &backups {
+                    if ui.button(backup.date.format("%d-%m-%Y").to_string()).clicked() {
+                        self.restore_prompt = Some(backup.clone());
+                    }
+                }
+            });
+        if ui.button(tr!("backup.open_folder")).clicked() {
+            let folder = crate::backup::folder(&self.path);
+            let _ = std::fs::create_dir_all(&folder);
+            crate::updater::open_page(&folder.to_string_lossy());
+        }
     }
 
     fn handle_idle_events(&mut self) {
@@ -3580,11 +3737,15 @@ fn link_button(ui: &mut egui::Ui, link: crate::link::Link) {
     }
 }
 
-fn settings_section(ui: &mut egui::Ui, title: String) {
+/// En overskrift inden for en gruppe i indstillingerne.
+fn settings_subheading(ui: &mut egui::Ui, title: String) {
     ui.add_space(8.0);
-    ui.separator();
-    ui.add_space(4.0);
     ui.label(RichText::new(title).strong());
+}
+
+/// "Til"/"Fra" som status ved en sammenfoldet gruppe.
+fn on_off(on: bool) -> String {
+    if on { tr!("settings.status_on") } else { tr!("settings.status_off") }
 }
 
 /// Felterne Kunde og Projekt til et opkald. Er kunden ny, og har skabelonen

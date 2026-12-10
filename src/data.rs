@@ -251,6 +251,9 @@ pub struct Data {
     /// Bjælken står lodret, f.eks. i siden af skærmen (#19).
     #[serde(default)]
     pub bar_vertical: bool,
+    /// Grupperne i indstillingspanelet, der er foldet ud (`settings_group`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub settings_groups: Vec<String>,
     /// Hjælpen er vist (den åbner af sig selv første gang).
     #[serde(default)]
     pub help_seen: bool,

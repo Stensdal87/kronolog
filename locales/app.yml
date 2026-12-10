@@ -1061,6 +1061,36 @@ settings.mic_used_by:
 settings.updates:
   da: "Opdateringer"
   en: "Updates"
+settings.group_look:
+  da: "Udseende"
+  en: "Appearance"
+settings.group_time:
+  da: "Tidsregistrering"
+  en: "Time tracking"
+settings.group_calls:
+  da: "Opkald"
+  en: "Calls"
+settings.group_breaks:
+  da: "Pauser og åndedræt"
+  en: "Breaks and breathing"
+settings.group_keys:
+  da: "Genveje og links"
+  en: "Shortcuts and links"
+settings.group_data:
+  da: "Data og program"
+  en: "Data and app"
+settings.status_on:
+  da: "Til"
+  en: "On"
+settings.status_off:
+  da: "Fra"
+  en: "Off"
+settings.status_goal:
+  da: "Mål %{time}"
+  en: "Goal %{time}"
+settings.status_every:
+  da: "%{minutes} min"
+  en: "%{minutes} min"
 settings.check_updates:
   da: "Søg automatisk efter nye versioner"
   en: "Check for new versions automatically"

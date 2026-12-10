@@ -198,6 +198,15 @@ fn scene_state(app: &mut KronoLogApp, scene: &str, demo: &Demo) {
         "export" => app.export = Some(ExportDialog::new()),
         "bar" => app.data.compact = true,
         "shortcuts" => app.shortcuts_dialog = Some(ShortcutsDialog::default()),
+        // Indstillingerne med Tidsregistrering foldet ud (til egne tjek).
+        "settings" => {
+            app.settings_open = true;
+            app.data.settings_groups = vec!["time".to_owned()];
+        }
+        "settings_search" => {
+            app.settings_open = true;
+            app.settings_search = "pause".to_owned();
+        }
         "away" => {
             app.away_prompt = Some(AwayPrompt {
                 project_id: demo.upgrade,
