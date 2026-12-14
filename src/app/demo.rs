@@ -157,7 +157,10 @@ fn scene_state(app: &mut KronoLogApp, scene: &str, demo: &Demo) {
             let start = app.data.active.as_ref().map_or(now, |a| a.start);
             app.picker = Some(ProjectPicker::moving_from(start + Duration::minutes(25)));
         }
-        "call" => {
+        "call" | "call_search" => {
+            if scene == "call_search" {
+                app.dialog_search = "nordlys".to_owned();
+            }
             let english = app.data.settings.language == crate::i18n::Language::English;
             app.data.unassigned.push(crate::data::UnassignedEntry {
                 start: now - Duration::minutes(12),

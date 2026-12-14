@@ -3,6 +3,10 @@
 What is new in each version of KronoLog. The list can also be seen in the app
 under Settings → "What's new?".
 
+## 1.3.21 (2026-12-14)
+
+- When searching for a customer in the call window, you can now create a new project under the customer and register the call on it
+
 ## 1.3.20 (2026-12-10)
 
 - Settings are split into groups with icons that can be collapsed and show a short status, and there is a search field at the top. They slide in over the rest of the window and have more room

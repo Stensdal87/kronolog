@@ -764,6 +764,9 @@ call.template_projects:
 call.register:
   da: "✔ Registrér"
   en: "✔ Save"
+call.new_project_hint:
+  da: "Registrér opkaldet på et nyt projekt hos kunden (oprettes, når du registrerer; Enter registrerer med det samme)"
+  en: "Register the call on a new project for the customer (created when you register; Enter registers right away)"
 call.later:
   da: "Senere"
   en: "Later"

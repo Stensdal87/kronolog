@@ -110,6 +110,8 @@ pub struct KronoLogApp {
     /// Søgefelter i projektlisten og i opkaldsdialogen.
     search: String,
     dialog_search: String,
+    /// Nyt projekt pr. kunde under søgning i opkaldsvinduet.
+    dialog_new_project: HashMap<Id, String>,
     /// De ventende opkald, der er valgt i opkaldsdialogen (efter starttid), så
     /// flere kan registreres på samme projekt på én gang.
     calls_selected: Vec<DateTime<Local>>,
@@ -279,6 +281,7 @@ impl KronoLogApp {
             seen_unassigned: 0,
             search: String::new(),
             dialog_search: String::new(),
+            dialog_new_project: HashMap::new(),
             calls_selected: Vec::new(),
             set_all_open: None,
             confirm_delete: None,
@@ -1890,6 +1893,29 @@ impl KronoLogApp {
                         }
                         confirm |= response.double_clicked();
                     }
+                    // Under søgning: et nyt projekt hos kunden, som i projektlisten og vælgeren.
+                    // + vælger det som mål (oprettes ved registrering); Enter registrerer med det samme.
+                    if !self.dialog_search.trim().is_empty() {
+                        ui.horizontal(|ui| {
+                            ui.add_space(12.0);
+                            let text = self.dialog_new_project.entry(customer.id).or_default();
+                            let response = ui.add(
+                                egui::TextEdit::singleline(text)
+                                    .hint_text(tr!("list.new_project"))
+                                    .desired_width(ui.available_width() - 30.0),
+                            );
+                            let enter = response.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+                            if (ui.button("+").on_hover_text(tr!("call.new_project_hint")).clicked() || enter)
+                                && !text.trim().is_empty()
+                            {
+                                target = CallTarget {
+                                    customer: customer.name.clone(),
+                                    project: text.trim().to_owned(),
+                                    ..Default::default()
+                                };
+                            }
+                        });
+                    }
                 }
             });
 
@@ -1967,6 +1993,7 @@ impl KronoLogApp {
             waiting.iter().enumerate().filter(|(_, start)| selected.contains(start)).map(|(i, _)| i).collect();
         if confirm && self.data.register_unassigned(&indices, &target) > 0 {
             self.dialog_search.clear();
+            self.dialog_new_project.clear();
             selected.clear();
             self.save();
         } else if discard {

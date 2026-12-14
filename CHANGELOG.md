@@ -3,6 +3,10 @@
 Hvad der er nyt i hver version af KronoLog. Listen kan også ses i programmet
 under Indstillinger → "Hvad er nyt?".
 
+## 1.3.21 (2026-12-14)
+
+- Når man søger efter en kunde i opkaldsvinduet, kan man nu oprette et nyt projekt under kunden og registrere opkaldet på det
+
 ## 1.3.20 (2026-12-10)
 
 - Indstillingerne er delt i grupper med ikoner, der kan foldes sammen og viser en kort status, og der er et søgefelt øverst. De glider ind over resten af vinduet og har bedre plads
