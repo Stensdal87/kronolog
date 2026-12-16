@@ -114,7 +114,11 @@ pub struct KronoLogApp {
     dialog_new_project: HashMap<Id, String>,
     /// De ventende opkald, der er valgt i opkaldsdialogen (efter starttid), så
     /// flere kan registreres på samme projekt på én gang.
-    calls_selected: Vec<DateTime<Local>>,
+    /// `None`, indtil dialogen har valgt det ældste som standard; derefter må listen være tom.
+    calls_selected: Option<Vec<DateTime<Local>>>,
+    /// Målet valgt i opkaldsdialogen. Det følger ikke fluebenene, så et valgt projekt
+    /// ikke forsvinder, når man flytter fluebenene bagefter.
+    call_dialog_target: Option<CallTarget>,
     /// "Udfold alle"/"Sammenklap alle" anvendes på kunderne i næste frame.
     set_all_open: Option<bool>,
     /// Kunde eller projekt der venter på bekræftelse af sletning.
@@ -282,7 +286,8 @@ impl KronoLogApp {
             search: String::new(),
             dialog_search: String::new(),
             dialog_new_project: HashMap::new(),
-            calls_selected: Vec::new(),
+            calls_selected: None,
+            call_dialog_target: None,
             set_all_open: None,
             confirm_delete: None,
             rename: None,
@@ -1788,14 +1793,13 @@ impl KronoLogApp {
     fn call_dialog(&mut self, ctx: &egui::Context) {
         // De valgte opkald; som standard det ældste.
         let waiting: Vec<DateTime<Local>> = self.data.unassigned.iter().map(|c| c.start).collect();
-        self.calls_selected.retain(|start| waiting.contains(start));
-        if self.calls_selected.is_empty() {
-            self.calls_selected.push(waiting[0]);
-        }
-        let mut selected = self.calls_selected.clone();
+        // Fluebenene må alle fjernes; så kan der bare ikke registreres.
+        let mut selected = self.calls_selected.take().unwrap_or_else(|| vec![waiting[0]]);
+        selected.retain(|start| waiting.contains(start));
         let first = waiting.iter().position(|start| selected.contains(start)).unwrap_or(0);
         let call = self.data.unassigned[first].clone();
-        let mut target = call.target.clone();
+        let mut target = self.call_dialog_target.clone().unwrap_or_else(|| call.target.clone());
+        let original_target = target.clone();
         // Noten fra under opkaldet; kan skrives eller rettes her (#36).
         let mut description = call.description.clone();
         let internal = self.data.internal_project_id();
@@ -1825,7 +1829,7 @@ impl KronoLogApp {
                         let all = selected.len() == waiting.len();
                         let label = if all { tr!("call.select_none") } else { tr!("call.select_all") };
                         if ui.small_button(label).clicked() {
-                            selected = if all { vec![waiting[0]] } else { waiting.clone() };
+                            selected = if all { Vec::new() } else { waiting.clone() };
                         }
                         ui.with_layout(egui::Layout::left_to_right(egui::Align::Min), |ui| {
                             let text = tr!("call.pick_calls", count = self.data.unassigned.len());
@@ -1924,7 +1928,9 @@ impl KronoLogApp {
             typed_target_fields(ui, &mut target, &self.data);
             ui.add_space(4.0);
             let count = selected.len();
-            if count <= 1 {
+            if count == 0 {
+                ui.label(RichText::new(tr!("call.none_selected")).weak());
+            } else if count == 1 {
                 ui.add(
                     egui::TextEdit::singleline(&mut description)
                         .hint_text(tr!("call.note_hint"))
@@ -1981,28 +1987,39 @@ impl KronoLogApp {
             confirm &= self.data.target_is_complete(&target) && !selected.is_empty();
         });
 
-        if modal.should_close() {
-            self.call_dialog_open = false;
+        // Målet huskes for dialogen, uanset hvilke flueben der er sat, og gemmes på det første
+        // valgte opkald, så det også er der efter en genstart.
+        if target != original_target {
+            self.call_dialog_target = Some(target.clone());
         }
-        if target != call.target || description != call.description {
+        if !selected.is_empty()
+            && (target != self.data.unassigned[first].target || description != call.description)
+        {
             self.data.unassigned[first].target = target.clone();
             self.data.unassigned[first].description = description;
             self.save();
+        }
+        if modal.should_close() {
+            self.call_dialog_open = false;
+            self.call_dialog_target = None;
         }
         let indices: Vec<usize> =
             waiting.iter().enumerate().filter(|(_, start)| selected.contains(start)).map(|(i, _)| i).collect();
         if confirm && self.data.register_unassigned(&indices, &target) > 0 {
             self.dialog_search.clear();
             self.dialog_new_project.clear();
-            selected.clear();
+            self.call_dialog_target = None;
+            self.calls_selected = None;
             self.save();
         } else if discard {
             self.data.discard_unassigned(&indices);
             self.dialog_search.clear();
-            selected.clear();
+            self.call_dialog_target = None;
+            self.calls_selected = None;
             self.save();
+        } else {
+            self.calls_selected = Some(selected);
         }
-        self.calls_selected = selected;
     }
 
     /// Omdøb en kunde eller et projekt. Enter gemmer, Esc annullerer.

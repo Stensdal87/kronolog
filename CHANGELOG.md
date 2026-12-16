@@ -3,6 +3,10 @@
 Hvad der er nyt i hver version af KronoLog. Listen kan også ses i programmet
 under Indstillinger → "Hvad er nyt?".
 
+## 1.3.22 (2026-12-16)
+
+- Opkaldsvinduet: fluebenet på det første opkald kan fjernes, og et valgt projekt forsvinder ikke længere, når man flytter fluebenene. Uden flueben kan der ikke registreres
+
 ## 1.3.21 (2026-12-14)
 
 - Når man søger efter en kunde i opkaldsvinduet, kan man nu oprette et nyt projekt under kunden og registrere opkaldet på det

@@ -1679,6 +1679,9 @@ call.select_all:
 call.select_none:
   da: "Fravælg"
   en: "Deselect"
+call.none_selected:
+  da: "Sæt flueben ved de opkald, der skal registreres."
+  en: "Check the calls you want to register."
 call.own_notes:
   da: "Hvert opkald beholder sin egen note."
   en: "Each call keeps its own note."

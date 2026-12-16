@@ -3,6 +3,10 @@
 What is new in each version of KronoLog. The list can also be seen in the app
 under Settings → "What's new?".
 
+## 1.3.22 (2026-12-16)
+
+- Call window: the check mark on the first call can be removed, and a chosen project no longer disappears when you move the check marks. Nothing can be registered without a check mark
+
 ## 1.3.21 (2026-12-14)
 
 - When searching for a customer in the call window, you can now create a new project under the customer and register the call on it

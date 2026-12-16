@@ -171,6 +171,21 @@ fn scene_state(app: &mut KronoLogApp, scene: &str, demo: &Demo) {
             });
             app.call_dialog_open = true;
         }
+        // Tre ventende opkald uden flueben, men med et valgt projekt (til egne tjek).
+        "calls_none" => {
+            for minutes in [90, 60, 30] {
+                app.data.unassigned.push(crate::data::UnassignedEntry {
+                    start: now - Duration::minutes(minutes),
+                    end: now - Duration::minutes(minutes - 5),
+                    target: CallTarget::default(),
+                    description: String::new(),
+                    caller: String::new(),
+                });
+            }
+            app.calls_selected = Some(Vec::new());
+            app.call_dialog_target = Some(CallTarget { project_id: Some(demo.integration), ..Default::default() });
+            app.call_dialog_open = true;
+        }
         "history" => {
             app.tab = Tab::History;
             app.history_view = HistoryView::Summary;
